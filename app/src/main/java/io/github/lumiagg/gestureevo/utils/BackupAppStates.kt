@@ -9,6 +9,7 @@ internal data class BackupAppStates(
     val notificationIconDisabled: Set<String>,
     val notificationEnabled: Set<String>,
     val accessibilityDisabled: Set<String> = emptySet(),
+    val sideAppIndexDisabled: Set<Pair<String, Int>> = emptySet(),
 ) {
     companion object {
         fun fromApps(apps: List<APPModel>): BackupAppStates {
@@ -23,6 +24,10 @@ internal data class BackupAppStates(
                 notificationIconDisabled = packagesWithFlag(APPModel.FLAG_NOTIFICATION_ICON_DISABLE),
                 notificationEnabled = packagesWithFlag(APPModel.FLAG_NOTIFICATION_APPS_ENABLE),
                 accessibilityDisabled = packagesWithFlag(APPModel.FLAG_ACCESSIBILITY_DISABLED),
+                sideAppIndexDisabled = apps.asSequence()
+                    .filter { it.getState(APPModel.FLAG_SIDE_APP_INDEX_DISABLED) }
+                    .map { it.pkgName to it.userId }
+                    .toSet(),
             )
         }
     }
@@ -33,5 +38,6 @@ internal data class BackupAppStates(
         app.setState(APPModel.FLAG_NOTIFICATION_ICON_DISABLE, app.pkgName in notificationIconDisabled)
         app.setState(APPModel.FLAG_NOTIFICATION_APPS_ENABLE, app.pkgName in notificationEnabled)
         app.setState(APPModel.FLAG_ACCESSIBILITY_DISABLED, app.pkgName in accessibilityDisabled)
+        app.setState(APPModel.FLAG_SIDE_APP_INDEX_DISABLED, (app.pkgName to app.userId) in sideAppIndexDisabled)
     }
 }

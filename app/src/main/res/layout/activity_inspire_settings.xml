@@ -137,6 +137,18 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content" />
                 </io.github.lumiagg.gestureevo.settings.ui.SettingsSwitchRow>
+                <io.github.lumiagg.gestureevo.settings.ui.SettingsNavRow
+                  android:id="@+id/side_app_index_blacklist_row"
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:layout_marginTop="8dp"
+                  app:settingsRowSummary="@string/side_app_index_blacklist_summary"
+                  app:settingsRowTitle="@string/side_app_index_blacklist_title">
+                  <TextView
+                    android:id="@+id/side_app_index_blacklist_count"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+                </io.github.lumiagg.gestureevo.settings.ui.SettingsNavRow>
               </LinearLayout>
             </io.github.lumiagg.gestureevo.settings.ui.SettingsSectionCard>
             <io.github.lumiagg.gestureevo.settings.ui.SettingsSectionCard android:id="@+id/PointerCard" android:layout_width="match_parent" android:layout_marginTop="@dimen/settings_card_spacing" app:settingsCardTitle="@string/inspire_settings_pointer_settings_title" app:settingsCardSummary="@string/inspire_settings_pointer_settings_description" app:settingsCardExpanded="false" android:layout_height="wrap_content">

@@ -6,6 +6,26 @@ import org.junit.Test
 
 class BackupAppStatesTest {
     @Test
+    fun sideAppIndexBlacklistRestoresOnlyTheSelectedAndroidUser() {
+        val selected = APPModel("Mail", "mail").apply {
+            userId = 10
+            setState(APPModel.FLAG_SIDE_APP_INDEX_DISABLED, true)
+        }
+        val states = BackupAppStates.fromApps(listOf(selected))
+        val primary = APPModel("Mail", "mail").apply { state = APPModel.FLAG_LAUNCHER }
+        val work = APPModel("Mail", "mail").apply {
+            userId = 10
+            state = APPModel.FLAG_LAUNCHER
+        }
+
+        states.applyTo(primary)
+        states.applyTo(work)
+
+        assertEquals(APPModel.FLAG_LAUNCHER, primary.state)
+        assertEquals(APPModel.FLAG_LAUNCHER or APPModel.FLAG_SIDE_APP_INDEX_DISABLED, work.state)
+    }
+
+    @Test
     fun overlappingListsRestoreEveryFlag() {
         val app = APPModel().apply { pkgName = "mail" }
         val mail = setOf("mail")

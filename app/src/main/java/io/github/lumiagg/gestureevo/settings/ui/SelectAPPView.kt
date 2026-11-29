@@ -14,6 +14,7 @@ import io.github.lumiagg.gestureevo.R
 import io.github.lumiagg.gestureevo.db.APPModel
 import io.github.lumiagg.gestureevo.db.DatabaseManager
 import io.github.lumiagg.gestureevo.db.getAPPDao
+import io.github.lumiagg.gestureevo.sideappindex.loadSideAppIndexCandidates
 import io.github.lumiagg.gestureevo.utils.ToastHelper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -134,15 +135,31 @@ class BlackListSelectAPPBottomSheet(
     whitelist = blackListFlag == APPModel.FLAG_NOTIFICATION_APPS_ENABLE,
 ) {
     private val matchByPackage = blackListFlag == APPModel.FLAG_ACCESSIBILITY_DISABLED
+    private val isSideAppIndex = blackListFlag == APPModel.FLAG_SIDE_APP_INDEX_DISABLED
 
     override val titleResId: Int
-        get() = if (matchByPackage) R.string.accessibility_blacklist_title else super.titleResId
+        get() = when {
+            matchByPackage -> R.string.accessibility_blacklist_title
+            isSideAppIndex -> R.string.side_app_index_blacklist_title
+            else -> super.titleResId
+        }
 
     override fun selected(model: APPModel): Boolean = model.getState(blackListFlag)
 
     override suspend fun queryApps(flag: Int): List<APPModel> {
+        if (isSideAppIndex) return loadSideAppIndexCandidates(flag).sortedByDescending(::selected)
         val apps = getAPPDao().getAll(flag).sortedByDescending(::selected)
         return if (matchByPackage) apps.distinctBy(APPModel::pkgName) else apps
+    }
+
+    override fun onBindItem(holder: BindingAdapter.BindingViewHolder) {
+        super.onBindItem(holder)
+        if (!isSideAppIndex) return
+        val app = holder.getModel<APPModel>()
+        if (app.userId != 0) {
+            holder.findView<TextView>(R.id.packageName).text =
+                activity.getString(R.string.side_app_index_app_profile, app.pkgName, app.userId)
+        }
     }
 
     override suspend fun saveSelection(apps: List<APPModel>, enabled: Boolean) {
@@ -151,7 +168,9 @@ class BlackListSelectAPPBottomSheet(
             val database = DatabaseManager.db
             database.withTransaction {
                 val dao = database.appDao
-                if (matchByPackage) {
+                if (isSideAppIndex) {
+                    apps.forEach { dao.setAppSelectionFlag(it.pkgName, it.userId, blackListFlag, enabled) }
+                } else if (matchByPackage) {
                     apps.map(APPModel::pkgName).chunked(SELECTION_BATCH_SIZE).forEach { packages ->
                         dao.setPackageSelectionFlag(packages, blackListFlag, enabled)
                     }

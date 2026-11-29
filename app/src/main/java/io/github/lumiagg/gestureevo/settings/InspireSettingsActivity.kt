@@ -131,6 +131,14 @@ class InspireSettingsActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { PressInputStatus.message.collect { binding.globalPressStatusText.setText(it) } }
+                launch {
+                    getAPPDao().observeAppCountWithFlags(
+                        APPModel.FLAG_LAUNCHER or APPModel.FLAG_SIDE_APP_INDEX_DISABLED,
+                    ).collect { count ->
+                        binding.sideAppIndexBlacklistCount.text =
+                            resources.getQuantityString(R.plurals.side_app_index_blacklist_count, count, count)
+                    }
+                }
                 getAPPDao().observeSelectedPackages(APPModel.FLAG_ACCESSIBILITY_DISABLED).collect { packages ->
                     binding.accessibilityBlacklistCount.text = resources.getQuantityString(
                         R.plurals.accessibility_blacklist_count,
@@ -299,6 +307,14 @@ class InspireSettingsActivity : AppCompatActivity() {
     }
 
     private fun setupListeners() {
+        binding.sideAppIndexBlacklistRow.setOnClickListener {
+            BlackListSelectAPPBottomSheet(
+                this,
+                lifecycleScope,
+                object : SelectAPPCallBack {},
+                blackListFlag = APPModel.FLAG_SIDE_APP_INDEX_DISABLED,
+            ).show()
+        }
         binding.sideAppIndexReverseLettersSwitch.setOnCheckedChangeListener { _, enabled ->
             lifecycleScope.launch { settingsStore.saveKey(KEY_SIDE_APP_INDEX_REVERSE_LETTERS, enabled) }
         }

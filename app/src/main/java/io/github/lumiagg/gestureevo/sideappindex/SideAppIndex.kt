@@ -1,9 +1,16 @@
 package io.github.lumiagg.gestureevo.sideappindex
 
+import io.github.lumiagg.gestureevo.db.APPModel
+import io.github.lumiagg.gestureevo.db.getAPPDao
 import kotlin.math.abs
 
 internal const val APP_INDEX_LETTERS = "#ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 internal const val KEY_SIDE_APP_INDEX_REVERSE_LETTERS = "key_side_app_index_reverse_letters"
+
+internal suspend fun loadSideAppIndexCandidates(appTypeFlag: Int = 0): List<APPModel> =
+    getAPPDao().getAll(APPModel.FLAG_LAUNCHER or appTypeFlag)
+        .filterNot { it.isRemove || it.pkgName.isBlank() }
+        .distinctBy { it.pkgName to it.userId }
 
 internal fun appIndexLetters(reverseLetters: Boolean): String =
     if (reverseLetters) APP_INDEX_LETTERS.reversed() else APP_INDEX_LETTERS

@@ -5,7 +5,6 @@ import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.core.view.doOnPreDraw
 import io.github.lumiagg.gestureevo.db.APPModel
-import io.github.lumiagg.gestureevo.db.getAPPDao
 import io.github.lumiagg.gestureevo.floating.BaseFloatingWindow
 import io.github.lumiagg.gestureevo.gesture.GestureService
 import io.github.lumiagg.gestureevo.gesture.TriggerSide
@@ -106,10 +105,9 @@ internal class SideAppIndexFloating(private val service: GestureService) :
     }
 
     private suspend fun loadAppsBySection(): Map<Char, List<APPModel>> =
-        getAPPDao().getAll(APPModel.FLAG_LAUNCHER)
+        loadSideAppIndexCandidates()
             .asSequence()
-            .filterNot { it.isRemove || it.pkgName.isBlank() }
-            .distinctBy { it.pkgName to it.userId }
+            .filterNot { it.getState(APPModel.FLAG_SIDE_APP_INDEX_DISABLED) }
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { app: APPModel -> app.pinyinFK }
                 .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
                 .thenBy { it.pkgName }

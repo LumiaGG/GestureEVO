@@ -39,6 +39,7 @@ class APPModel() : BaseModel() {
         const val FLAG_NOTIFICATION_ICON_DISABLE: Int = 1.shl(8)
 
         const val FLAG_ACCESSIBILITY_DISABLED: Int = 1.shl(9)
+        const val FLAG_SIDE_APP_INDEX_DISABLED: Int = 1.shl(10)
     }
 
     override fun equals(other: Any?): Boolean {
