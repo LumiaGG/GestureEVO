@@ -20,6 +20,16 @@ import java.io.File
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 val Context.settingsStore: DataStore<Preferences>
     get() = SettingsSnapshotCache.getStore(applicationContext.settingsDataStore)
+
+internal val fullscreenOverlayCompatibilityKey =
+    booleanPreferencesKey("key_fullscreen_overlay_compatibility")
+internal val fullscreenOverlayCompatibilityNoticeKey =
+    booleanPreferencesKey("key_fullscreen_overlay_compatibility_notice_shown")
+
+internal val fullscreenOverlayCompatibilityEnabled: Boolean
+    get() = SettingsSnapshotCache.current?.get(fullscreenOverlayCompatibilityKey)
+        ?: Rom.isOppoFamilyDevice()
+
 val Context.actionStore: DataStore<Preferences> by preferencesDataStore(name = "action")
 val Context.gestureStore: DataStore<Preferences> by preferencesDataStore(name = "gesture")
 

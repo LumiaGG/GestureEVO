@@ -10,14 +10,18 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.github.lumiagg.gestureevo.R
 import io.github.lumiagg.gestureevo.databinding.ActivityBackgroundStabilityBinding
+import io.github.lumiagg.gestureevo.utils.Rom
+import io.github.lumiagg.gestureevo.utils.fullscreenOverlayCompatibilityKey
 import io.github.lumiagg.gestureevo.utils.readKey
 import io.github.lumiagg.gestureevo.utils.saveKey
 import io.github.lumiagg.gestureevo.utils.settingsStore
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 
 class BackgroundStabilityActivity : AppCompatActivity() {
 
@@ -58,6 +62,18 @@ class BackgroundStabilityActivity : AppCompatActivity() {
 
         binding.copyAdbButton.setOnClickListener {
             copyAdbCommand()
+        }
+
+        lifecycleScope.launch {
+            val overlaySwitch = binding.fullscreenOverlayCompatibilitySwitch
+            overlaySwitch.isChecked = settingsStore.data.first()[fullscreenOverlayCompatibilityKey]
+                ?: Rom.isOppoFamilyDevice()
+            overlaySwitch.isEnabled = true
+            overlaySwitch.setOnCheckedChangeListener { _, checked ->
+                lifecycleScope.launch {
+                    settingsStore.edit { it[fullscreenOverlayCompatibilityKey] = checked }
+                }
+            }
         }
 
         lifecycleScope.launch {
@@ -128,7 +144,7 @@ internal fun backgroundAutoStartIntent(context: Context): Intent {
         manufacturer.contains("xiaomi") -> android.content.ComponentName(
             "com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"
         )
-        manufacturer.contains("oppo") -> android.content.ComponentName(
+        manufacturer.contains("oppo") || manufacturer.contains("oneplus") || manufacturer.contains("realme") -> android.content.ComponentName(
             "com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"
         )
         manufacturer.contains("vivo") -> android.content.ComponentName(

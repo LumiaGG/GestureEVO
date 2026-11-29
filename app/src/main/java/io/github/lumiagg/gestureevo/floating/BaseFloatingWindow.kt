@@ -10,6 +10,7 @@ import android.view.Gravity
 import android.util.Log
 import android.view.View
 import android.view.WindowManager
+import io.github.lumiagg.gestureevo.utils.fullscreenOverlayCompatibilityEnabled
 import io.github.lumiagg.gestureevo.utils.postOnMain
 import io.github.lumiagg.gestureevo.utils.OverlaySurfaceBlur
 import kotlinx.coroutines.CoroutineScope
@@ -30,6 +31,20 @@ abstract class BaseFloatingWindow(
     private val attachRetryJobs = IdentityHashMap<View, Job>()
     private val attachListeners = IdentityHashMap<View, View.OnAttachStateChangeListener>()
 
+    protected fun resolveVisibleOverlayAlpha(
+        width: Int = WindowManager.LayoutParams.MATCH_PARENT,
+        height: Int = WindowManager.LayoutParams.MATCH_PARENT,
+    ): Float {
+        val isFullScreen =
+            width == WindowManager.LayoutParams.MATCH_PARENT &&
+                height == WindowManager.LayoutParams.MATCH_PARENT
+        return if (isFullScreen && fullscreenOverlayCompatibilityEnabled) {
+            COLOROS_SAFE_FULLSCREEN_OVERLAY_ALPHA
+        } else {
+            1f
+        }
+    }
+
     protected fun WindowManager.LayoutParams.configureAccessibilityOverlay(
         flags: Int,
         width: Int = WindowManager.LayoutParams.MATCH_PARENT,
@@ -49,6 +64,7 @@ abstract class BaseFloatingWindow(
         this.gravity = gravity
         this.x = x
         this.y = y
+        this.alpha = resolveVisibleOverlayAlpha(width, height)
         title?.let(::setTitle)
         if (allowDisplayCutout && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             layoutInDisplayCutoutMode =
@@ -173,6 +189,11 @@ abstract class BaseFloatingWindow(
     private fun submitAttach(view: View, layoutParams: WindowManager.LayoutParams,
         request: WindowAttachmentRegistry.Request): Boolean {
         val accepted = attachments.submit(view, request, { view.isAttachedToWindow }) {
+            if (layoutParams.type == WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY &&
+                (layoutParams.alpha == 1f || layoutParams.alpha == COLOROS_SAFE_FULLSCREEN_OVERLAY_ALPHA)
+            ) {
+                layoutParams.alpha = resolveVisibleOverlayAlpha(layoutParams.width, layoutParams.height)
+            }
             windowManager.addView(view, layoutParams)
         }
         if (accepted) OverlayTouchRegions.attached(view)
@@ -181,5 +202,6 @@ abstract class BaseFloatingWindow(
 
     private companion object {
         const val DEFAULT_RETRY_DELAY_MILLIS = 200L
+        const val COLOROS_SAFE_FULLSCREEN_OVERLAY_ALPHA = 0.94f
     }
 }

@@ -667,6 +667,14 @@ object SettingsSearchRegistry {
         ),
 
         entry(
+            id = "fullscreen_overlay_compatibility",
+            titleResId = R.string.fullscreen_overlay_compatibility_title,
+            pageTitleResId = R.string.background_stability_title,
+            targetActivity = BackgroundStabilityActivity::class.java,
+            targetViewId = R.id.fullscreenOverlayCompatibilityCard,
+            keywords = listOf("ColorOS", "无障碍掉线", "悬浮窗", "accessibility", "overlay")
+        ),
+        entry(
             id = "background_power",
             titleResId = R.string.background_stability_power_title,
             pageTitleResId = R.string.background_stability_title,
