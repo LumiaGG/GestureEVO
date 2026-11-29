@@ -43,6 +43,12 @@ suspend inline fun <reified T : Any> DataStore<Preferences>.saveKey(key: String,
     }
 }
 
+suspend fun DataStore<Preferences>.saveBooleanKeys(keys: Collection<String>, value: Boolean) {
+    edit { preferences ->
+        keys.forEach { preferences[booleanPreferencesKey(it)] = value }
+    }
+}
+
 suspend inline fun <reified T : Any> DataStore<Preferences>.readKey(
     key: String,
     defaultValue: T

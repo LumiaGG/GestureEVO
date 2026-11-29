@@ -107,7 +107,7 @@
     <string name="external_action_permission_scope_link">仅当前 Link</string>
     <string name="appearance_settings_title">外观</string>
     <string name="appearance_settings_global_title">全局设置</string>
-    <string name="appearance_settings_global_description">统一调整全局配色、图标包和圆角等基础外观</string>
+    <string name="appearance_settings_global_description">统一调整主题、配色、模糊和图标外观</string>
     <string name="appearance_settings_icon_pack_hint">图标包</string>
     <string name="appearance_settings_icon_override_button">单独设置应用图标</string>
     <string name="appearance_settings_icon_override_summary">为单个应用指定自定义图标，覆盖图标包或默认图标</string>
@@ -118,6 +118,15 @@
     <string name="appearance_settings_icon_override_cleared">已清除</string>
     <string name="appearance_settings_global_icon_corner">全局图标圆角</string>
     <string name="appearance_settings_global_icon_corner_default">0%</string>
+    <string name="appearance_settings_dark_theme">深色主题</string>
+    <string name="appearance_settings_dark_theme_system">跟随系统设置</string>
+    <string name="appearance_settings_dark_theme_on">开启</string>
+    <string name="appearance_settings_dark_theme_off">关闭</string>
+    <string name="appearance_settings_global_background_blur">背景模糊（限制系统）</string>
+    <string name="appearance_settings_global_card_background_blur">卡片背景模糊</string>
+    <string name="appearance_settings_all_on">全部开启</string>
+    <string name="appearance_settings_all_off">全部关闭</string>
+    <string name="appearance_settings_partially_on">部分开启</string>
     <string name="appearance_settings_color_scheme_hint">选择色彩方案</string>
     <string name="appearance_settings_color_scheme_system">跟随系统壁纸</string>
     <string name="appearance_settings_color_scheme_forest">清新森林</string>
@@ -474,8 +483,6 @@
 
     <!-- Inspire Settings Strings -->
     <string name="inspire_settings_title">功能设置</string>
-    <string name="inspire_settings_accessibility_title">无障碍设置</string>
-    <string name="inspire_settings_accessibility_description">按应用设置无障碍使用限制</string>
     <string name="accessibility_blacklist_title">无障碍黑名单</string>
     <string name="accessibility_blacklist_summary">在名单内的应用中，EVO 不会模拟点击、滑动、自动输入或读取无障碍页面内容，长按拖放也不可用。截图和截图文字识别仍可使用。</string>
     <plurals name="accessibility_blacklist_count">
@@ -567,7 +574,6 @@
     <string name="inspire_settings_pointer_touch_area_offset_dp">%1$d dp</string>
     <string name="inspire_settings_pointer_drag_mode">悬停指针后进入框选模式</string>
     <string name="inspire_settings_pointer_drag_mode_desc">进入框选模式后直接释放可以选择当前界面元素\n拖动后可以截取屏幕</string>
-    <string name="inspire_settings_pin_pool_settings_title">Pin池设置</string>
     <string name="inspire_settings_pin_pool_settings_description">配置 Pin 池的显示方式与本地规则提取</string>
     <string name="inspire_settings_pin_pool_mode_title">Pin池显示模式</string>
     <string name="inspire_settings_pin_pool_mode_desc">选择 Pin 池打开时以全屏、左侧边栏、右侧边栏，或跟随触发区显示</string>
@@ -592,7 +598,6 @@
     <string name="pin_drag_send_repin">Pin</string>
     <string name="pin_drag_send_failed">无法开始拖拽发送</string>
     <string name="pin_pool_screen_content_empty">暂无自动保存的图片</string>
-    <string name="inspire_settings_notification_settings_title">通知图标设置</string>
     <string name="inspire_settings_notification_settings_description">管理通知图标、白名单和显示时长</string>
     <string name="inspire_settings_notification_icon">在右下角显示通知图标</string>
     <string name="inspire_settings_notification_desc">设置监听通知的权限或者管理其黑白名单</string>
@@ -608,8 +613,6 @@
     <string name="inspire_settings_notification_display_time_seconds">%1$d 秒</string>
     <string name="inspire_settings_notification_permission">检查权限</string>
     <string name="inspire_settings_notification_permission_summary">前往系统通知监听权限页面进行检查或授权</string>
-    <string name="inspire_settings_keyboard_settings_title">键盘设置</string>
-    <string name="inspire_settings_keyboard_settings_description">选择键盘布局并调整输入相关选项</string>
     <string name="inspire_settings_keyboard_type_title">键盘类型</string>
     <string name="inspire_settings_keyboard_type_desc">选择键盘布局</string>
     <string name="inspire_settings_keyboard_type_double_key">双键</string>
@@ -1425,14 +1428,14 @@
     <string name="action_seconds_summary">%1$s 秒</string>
     <string name="action_placeholder_single">添加透明占位</string>
     <string name="global_press_settings_title">全局长按拖放设置</string>
-    <string name="global_press_settings_description">设置长按时长与允许使用全局拖放的应用</string>
+    <string name="global_press_settings_description">由 EVO 实现，独立于系统拖放。需运行 Shizuku 并授权 EVO。</string>
     <string name="global_press_status_stopped">未运行：功能关闭、白名单为空、锁屏或无障碍未启动</string>
     <string name="global_press_status_standard_connecting">Shizuku 连接中</string>
     <string name="global_press_cancel_failed">背景触摸取消失败，原页面可能继续滑动；请导出日志中的 EVO-TouchBlock 记录</string>
     <string name="global_press_status_standard_ready">Shizuku 已连接</string>
     <string name="global_press_status_unavailable">连接失败：检查 Shizuku 服务、授权及触屏权限</string>
     <string name="global_press_title">全局长按拖放</string>
-    <string name="global_press_description">仅对白名单中的应用生效。\n按住文字或可见图片，轻振后移动开始识别，内容就绪后拖向面板投放。\n可开启“长按超时后直接开始”，无需移动即可识别；轻振需开启振动。</string>
+    <string name="global_press_description">这是 EVO 提供的长按拖放，独立于系统拖放。需开启 EVO 无障碍服务、运行 Shizuku 并授权 EVO。\n仅对白名单中的应用生效。\n按住文字或可见图片，轻振后移动开始识别，内容就绪后拖向面板投放。\n可开启“长按超时后直接开始”，无需移动即可识别；轻振需开启振动。</string>
     <string name="global_press_timeout">移动前按住时长</string>
     <string name="global_press_allowed">长按拖放白名单</string>
     <string name="global_press_milliseconds">%1$d 毫秒</string>
@@ -1440,7 +1443,7 @@
     <plurals name="global_press_allowed_count">
         <item quantity="other">已允许 %1$d 个应用</item>
     </plurals>
-    <string name="global_press_permission_required">全局长按拖放需要开启 EVO 无障碍服务、运行并授权 Shizuku，且能读取触屏输入。图片仅取屏幕可见区域；拖拽时会尝试取消原应用触摸，效果受系统限制，失败时原应用仍可能响应长按和滑动。</string>
+    <string name="global_press_permission_required">全局长按拖放由 EVO 实现，独立于系统拖放。使用前需开启 EVO 无障碍服务、运行并授权 Shizuku，且能读取触屏输入。图片仅取屏幕可见区域；拖拽时会尝试取消原应用触摸，效果受系统限制，失败时原应用仍可能响应长按和滑动。</string>
     <string name="external_drop_conversion_title">拖拽图文转换</string>
     <string name="external_drop_conversion_desc">拖到转换按钮上停留约半秒，将文字生成图片或通过本地 OCR 提取图片文字，保持按住即可继续拖向更新后的搜索引擎或其他工具。移出再拖入可切回原内容。仅支持全局长按拖拽，系统拖拽不显示此按钮。</string>
     <string name="external_drop_to_image">转图片</string>

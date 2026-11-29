@@ -14,6 +14,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.animation.AccelerateDecelerateInterpolator
 import androidx.core.view.children
+import androidx.core.view.doOnLayout
 import androidx.core.widget.NestedScrollView
 import io.github.lumiagg.gestureevo.settings.ui.SettingsSectionCard
 
@@ -42,17 +43,22 @@ object SettingsSearchNavigator {
         intent?.removeExtra(EXTRA_TARGET_VIEW_ID)
         root.post {
             val targetView = root.findViewById<View>(targetViewId) ?: return@post
-            (targetView as? SettingsSectionCard)?.setExpanded(true)
-            val scrollView = findNestedScrollView(root)
-            if (scrollView != null) {
-                val rect = Rect()
-                targetView.getDrawingRect(rect)
-                scrollView.offsetDescendantRectToMyCoords(targetView, rect)
-                val topInset = (root.resources.displayMetrics.density * 16).toInt()
-                scrollView.smoothScrollTo(0, (rect.top - topInset).coerceAtLeast(0))
+            generateSequence(targetView) { it.parent as? View }
+                .filterIsInstance<SettingsSectionCard>()
+                .forEach { it.setExpanded(true, animate = false) }
+            root.doOnLayout {
+                if (!targetView.isShown) return@doOnLayout
+                val scrollView = findNestedScrollView(root)
+                if (scrollView != null) {
+                    val rect = Rect()
+                    targetView.getDrawingRect(rect)
+                    scrollView.offsetDescendantRectToMyCoords(targetView, rect)
+                    val topInset = (root.resources.displayMetrics.density * 16).toInt()
+                    scrollView.smoothScrollTo(0, (rect.top - topInset).coerceAtLeast(0))
+                }
+                targetView.requestFocus()
+                pulseHighlight(targetView)
             }
-            targetView.requestFocus()
-            pulseHighlight(targetView)
         }
     }
 

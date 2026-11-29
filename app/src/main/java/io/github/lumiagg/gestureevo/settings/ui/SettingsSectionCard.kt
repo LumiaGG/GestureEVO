@@ -2,6 +2,7 @@
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.os.Parcel
 import android.os.Parcelable
 import android.transition.ChangeBounds
@@ -35,6 +36,7 @@ class SettingsSectionCard @JvmOverloads constructor(
     private var internalAdd = false
     private var expanded = true
     private var expandable = true
+    private var rowHeader = false
     private val expandInterpolator = PathInterpolator(0.2f, 0f, 0f, 1f)
 
     init {
@@ -57,6 +59,7 @@ class SettingsSectionCard @JvmOverloads constructor(
             summary = getText(R.styleable.SettingsSectionCard_settingsCardSummary) ?: ""
             expanded = getBoolean(R.styleable.SettingsSectionCard_settingsCardExpanded, true)
             expandable = getBoolean(R.styleable.SettingsSectionCard_settingsCardExpandable, true)
+            rowHeader = getBoolean(R.styleable.SettingsSectionCard_settingsCardRowHeader, false)
         }
 
         val root = LinearLayout(context).apply {
@@ -64,57 +67,69 @@ class SettingsSectionCard @JvmOverloads constructor(
             orientation = LinearLayout.VERTICAL
         }
 
-        val header = LinearLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = 56f.dp2px.toInt()
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(16f.dp2px.toInt(), 12f.dp2px.toInt(), 16f.dp2px.toInt(), 12f.dp2px.toInt())
-            isClickable = true
-            isFocusable = true
-            foreground = context.obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground)).let {
-                val drawable = it.getDrawable(0)
-                it.recycle()
-                drawable
+        val header: LinearLayout
+        if (rowHeader) {
+            radius = resources.getDimension(R.dimen.settings_row_corner_radius)
+            setCardBackgroundColor(Color.TRANSPARENT)
+            val navHeader = SettingsNavRow(context).apply {
+                titleView.text = title
+                summaryView.text = summary
+                summaryView.isGone = summary.isBlank()
+                chevronView.setImageResource(R.drawable.ic_chevron_down_24)
             }
-            setOnClickListener {
-                if (expandable) {
-                    toggleExpanded()
-                } else {
-                    this@SettingsSectionCard.performClick()
+            header = navHeader
+            titleView = navHeader.titleView
+            summaryView = navHeader.summaryView
+            expandIcon = navHeader.chevronView
+        } else {
+            header = LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = 56f.dp2px.toInt()
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(16f.dp2px.toInt(), 12f.dp2px.toInt(), 16f.dp2px.toInt(), 12f.dp2px.toInt())
+                foreground = context.obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground)).let {
+                    val drawable = it.getDrawable(0)
+                    it.recycle()
+                    drawable
                 }
             }
-        }
 
-        val titleColumn = LinearLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            orientation = LinearLayout.VERTICAL
-        }
-
-        titleView = TextView(context).apply {
-            text = title
-            setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleMedium)
-            setTextColor(DynamicColorUtils.onSurfaceColor)
-        }
-        summaryView = TextView(context).apply {
-            text = summary
-            setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodySmall)
-            setTextColor(DynamicColorUtils.onSurfaceVariantColor)
-            isGone = summary.isBlank()
-        }
-        titleColumn.addView(titleView)
-        titleColumn.addView(summaryView)
-
-        expandIcon = ImageView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(24f.dp2px.toInt(), 24f.dp2px.toInt()).apply {
-                marginStart = 12f.dp2px.toInt()
+            val titleColumn = LinearLayout(context).apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                orientation = LinearLayout.VERTICAL
             }
-            setImageResource(R.drawable.ic_chevron_right)
-            contentDescription = null
-            imageTintList = ColorStateList.valueOf(DynamicColorUtils.onSurfaceVariantColor)
+            titleView = TextView(context).apply {
+                text = title
+                setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleMedium)
+                setTextColor(DynamicColorUtils.onSurfaceColor)
+            }
+            summaryView = TextView(context).apply {
+                text = summary
+                setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodySmall)
+                setTextColor(DynamicColorUtils.onSurfaceVariantColor)
+                isGone = summary.isBlank()
+            }
+            titleColumn.addView(titleView)
+            titleColumn.addView(summaryView)
+
+            expandIcon = ImageView(context).apply {
+                layoutParams = LinearLayout.LayoutParams(24f.dp2px.toInt(), 24f.dp2px.toInt()).apply {
+                    marginStart = 12f.dp2px.toInt()
+                }
+                setImageResource(R.drawable.ic_chevron_right)
+                contentDescription = null
+                imageTintList = ColorStateList.valueOf(DynamicColorUtils.onSurfaceVariantColor)
+            }
+            header.addView(titleColumn)
+            header.addView(expandIcon)
+        }
+        header.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        )
+        header.isFocusable = true
+        header.setOnClickListener {
+            if (expandable) setExpanded(!expanded) else performClick()
         }
 
         contentContainer = LinearLayout(context).apply {
@@ -125,8 +140,6 @@ class SettingsSectionCard @JvmOverloads constructor(
             orientation = LinearLayout.VERTICAL
         }
 
-        header.addView(titleColumn)
-        header.addView(expandIcon)
         root.addView(header)
         root.addView(contentContainer)
 
@@ -137,11 +150,11 @@ class SettingsSectionCard @JvmOverloads constructor(
         applyExpandedState(animate = false)
     }
 
-    fun setExpanded(expanded: Boolean) {
+    fun setExpanded(expanded: Boolean, animate: Boolean = true) {
         if (!expandable) return
         if (this.expanded == expanded) return
         this.expanded = expanded
-        applyExpandedState(animate = true)
+        applyExpandedState(animate)
     }
 
     fun isExpanded(): Boolean = expanded
@@ -155,11 +168,6 @@ class SettingsSectionCard @JvmOverloads constructor(
         summaryView.isGone = summary.isNullOrBlank()
     }
 
-    private fun toggleExpanded() {
-        if (!expandable) return
-        setExpanded(!expanded)
-    }
-
     private fun applyExpandedState(animate: Boolean) {
         if (!expandable) {
             contentContainer.isGone = !expanded
@@ -167,7 +175,11 @@ class SettingsSectionCard @JvmOverloads constructor(
             return
         }
 
-        val targetRotation = if (expanded) 90f else 0f
+        val targetRotation = when {
+            !expanded -> 0f
+            rowHeader -> 180f
+            else -> 90f
+        }
         val transitionRoot = findTransitionRoot()
         val shouldAnimate = animate && isLaidOut && transitionRoot.isLaidOut
 

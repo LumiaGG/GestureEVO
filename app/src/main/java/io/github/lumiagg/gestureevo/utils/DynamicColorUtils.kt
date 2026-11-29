@@ -1,5 +1,6 @@
 package io.github.lumiagg.gestureevo.utils
 
+import androidx.appcompat.app.AppCompatDelegate
 import android.app.Activity
 import android.app.Application
 import android.content.Context
@@ -194,6 +195,10 @@ object DynamicColorUtils {
 
     fun dynamicThemedContext(base: Context): Context {
         val themed = ContextThemeWrapper(base, R.style.Theme_GestureEVO)
+        val nightMode = if (base.isNightMode()) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+        if ((base.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) != nightMode) {
+            themed.applyOverrideConfiguration(Configuration().apply { uiMode = nightMode })
+        }
         val scheme = resolvedScheme()
         if (scheme == Scheme.SYSTEM && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val overlay =
@@ -471,8 +476,12 @@ object DynamicColorUtils {
 
     // Checks whether the context is in night mode.
     fun Context.isNightMode(): Boolean {
-        return (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+        return when (AppCompatDelegate.getDefaultNightMode()) {
+            AppCompatDelegate.MODE_NIGHT_YES -> true
+            AppCompatDelegate.MODE_NIGHT_NO -> false
+            else -> (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                 Configuration.UI_MODE_NIGHT_YES
+        }
     }
 
     private fun logDynamicColors() {

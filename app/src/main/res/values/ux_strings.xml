@@ -6,7 +6,7 @@
     <string name="settings_group_maintenance">数据与维护</string>
     <string name="settings_service_summary">管理手势运行所需的无障碍服务</string>
     <string name="settings_appearance_summary">主题、颜色与视觉效果</string>
-    <string name="settings_tools_summary">屏幕内容、OCR、Pin 与其他工具</string>
+    <string name="settings_tools_summary">屏幕内容、拖放、链接分发与其他工具</string>
     <string name="settings_search_summary">管理搜索引擎与搜索行为</string>
     <string name="settings_freeform_summary">配置小窗启动方式与兼容选项</string>
     <string name="settings_backup_summary">本地备份、恢复与 WebDAV</string>
@@ -21,4 +21,26 @@
     <string name="action_copy_short_compact">复制到长按</string>
     <string name="action_copy_long_compact">复制到短按</string>
     <string name="action_copy_result">已复制到%1$s，保存后生效</string>
+    <string name="feature_group_screen">屏幕提取与操作</string>
+    <string name="feature_group_share">分享与链接</string>
+    <string name="feature_group_apps">应用与窗口</string>
+    <string name="feature_group_panels">快捷面板</string>
+    <string name="feature_group_system">系统与权限</string>
+    <string name="feature_screen_content">屏幕内容</string>
+    <string name="feature_pointer">指针</string>
+    <string name="feature_share_drop">分享与拖放</string>
+    <string name="feature_global_press">全局长按拖放</string>
+    <string name="feature_pin_pool">Pin 池</string>
+    <string name="feature_notifications">通知图标</string>
+    <string name="feature_shortcut_import">导入应用快捷方式</string>
+    <string name="feature_recognition">识别与提取</string>
+    <string name="feature_selection">框选与返回</string>
+    <string name="feature_image_search">图片保留与搜索</string>
+    <string name="feature_link_actions">链接雷达</string>
+    <string name="feature_share_actions">分享行为</string>
+    <string name="feature_drop_actions">拖放行为</string>
+    <string name="feature_drop_layout">悬浮窗布局</string>
+    <string name="feature_pointer_track">轨迹与触摸区域</string>
+    <string name="feature_pointer_hover">悬停与框选</string>
+    <string name="feature_pointer_link_actions">链接雷达与系统面板</string>
 </resources>

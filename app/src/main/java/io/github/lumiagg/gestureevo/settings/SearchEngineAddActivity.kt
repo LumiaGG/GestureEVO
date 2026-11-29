@@ -21,7 +21,6 @@ import io.github.lumiagg.gestureevo.search.config.EngineType
 import io.github.lumiagg.gestureevo.search.config.SearchEngine
 import io.github.lumiagg.gestureevo.search.config.SearchEngineDataManager
 import io.github.lumiagg.gestureevo.search.config.SearchContentMode
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.github.lumiagg.gestureevo.search.imageBadgeIcon
 import io.github.lumiagg.gestureevo.search.setEngineIcon
 import io.github.lumiagg.gestureevo.settings.ui.ActivityFilters
@@ -328,17 +327,14 @@ class SearchEngineAddActivity : AppCompatActivity() {
     }
 
     private fun setupShareImageDualConfig() {
-        binding.shareImageDualConfig.mixedContentModeRow.setOnClickListener {
-            val modes = SearchContentMode.entries
-            val labels = modes.map { getString(contentModeLabel(it)) }.toTypedArray()
-            MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.se_mixed_content_mode_title)
-                .setSingleChoiceItems(labels, modes.indexOf(searchEngine.mixedContentMode)) { dialog, which ->
-                    searchEngine.mixedContentMode = modes[which]
-                    updateShareImageDualDetails()
-                    dialog.dismiss()
-                }
-                .show()
+        val modes = SearchContentMode.entries
+        binding.shareImageDualConfig.mixedContentModeRow.apply {
+            setOptions(modes.map { getString(contentModeLabel(it)) })
+            setSelection(searchEngine.mixedContentMode.ordinal)
+            setOnChoiceListener { index ->
+                searchEngine.mixedContentMode = modes[index]
+                updateShareImageDualDetails()
+            }
         }
         binding.shareImageDualConfig.imageShareEnableSwitch.setOnCheckedChangeListener { _, isChecked ->
             searchEngine.imageShareEnabled = isChecked
@@ -362,7 +358,7 @@ class SearchEngineAddActivity : AppCompatActivity() {
     private fun updateShareImageDualDetails() {
         binding.shareImageDualConfig.imageShareDualDetails.visibility =
             if (searchEngine.imageShareEnabled) View.VISIBLE else View.GONE
-        binding.shareImageDualConfig.mixedContentModeValue.setText(contentModeLabel(searchEngine.mixedContentMode))
+        binding.shareImageDualConfig.mixedContentModeRow.setSelection(searchEngine.mixedContentMode.ordinal)
     }
 
     private fun contentModeLabel(mode: SearchContentMode): Int = when (mode) {

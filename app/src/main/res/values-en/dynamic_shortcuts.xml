@@ -12,7 +12,6 @@
     <item quantity="other">%1$d items</item>
   </plurals>
   <string name="dynamic_shortcuts_title">Dynamic shortcuts</string>
-  <string name="dynamic_shortcuts_summary">Temporarily switch home apps to import app shortcuts for continued use</string>
   <string name="dynamic_shortcuts_home_label">GestureEVO shortcut import</string>
   <string name="dynamic_shortcuts_description">Temporarily set GestureEVO as your default home app, then select and import shortcuts published by your apps. Switch back to your usual home app afterwards and use imported shortcuts in Quick Search, gestures, or the wheel. Shortcuts may stop working if the app disables them or is uninstalled.</string>
   <string name="quick_search_dynamic_shortcut_label">%1$s · %2$s</string>

@@ -117,6 +117,15 @@
     <string name="appearance_settings_icon_override_cleared">Cleared</string>
     <string name="appearance_settings_global_icon_corner">Global Icon Corner</string>
     <string name="appearance_settings_global_icon_corner_default">0%</string>
+    <string name="appearance_settings_dark_theme">Dark theme</string>
+    <string name="appearance_settings_dark_theme_system">Follow system settings</string>
+    <string name="appearance_settings_dark_theme_on">On</string>
+    <string name="appearance_settings_dark_theme_off">Off</string>
+    <string name="appearance_settings_global_background_blur">Background blur (system dependent)</string>
+    <string name="appearance_settings_global_card_background_blur">Card background blur</string>
+    <string name="appearance_settings_all_on">All on</string>
+    <string name="appearance_settings_all_off">All off</string>
+    <string name="appearance_settings_partially_on">Partially on</string>
     <string name="appearance_settings_color_scheme_hint">Choose a scheme</string>
     <string name="appearance_settings_color_scheme_system">Follow wallpaper</string>
     <string name="appearance_settings_color_scheme_forest">Fresh Forest</string>
@@ -438,8 +447,6 @@
 
     <!-- Inspire Settings Strings -->
     <string name="inspire_settings_title">Feature Settings</string>
-    <string name="inspire_settings_accessibility_title">Accessibility Settings</string>
-    <string name="inspire_settings_accessibility_description">Set accessibility restrictions by app</string>
     <string name="accessibility_blacklist_title">Accessibility blocklist</string>
     <string name="accessibility_blacklist_summary">In listed apps, EVO blocks simulated taps, swipes, automatic text input, accessibility content reading, and long-press drag. Screenshots and screenshot text recognition remain available.</string>
     <plurals name="accessibility_blacklist_count">
@@ -507,7 +514,6 @@
     <string name="inspire_settings_always_show_pointer_touch_area_desc">Always show the touch area used to control the pointer while using pointer mode</string>
     <string name="inspire_settings_pointer_drag_mode">Enter frame selection mode after hovering pointer</string>
     <string name="inspire_settings_pointer_drag_mode_desc">After entering frame selection mode, directly releasing can select current interface elements\nDragging can capture screen</string>
-    <string name="inspire_settings_pin_pool_settings_title">Pin Pool Settings</string>
     <string name="inspire_settings_pin_pool_mode_title">Pin Pool Display Mode</string>
     <string name="inspire_settings_pin_pool_mode_desc">Choose fullscreen, left sidebar, right sidebar, or follow the trigger side</string>
     <string name="inspire_settings_pin_pool_mode_fullscreen">Fullscreen</string>
@@ -531,7 +537,6 @@
     <string name="pin_drag_send_repin">Pin</string>
     <string name="pin_drag_send_failed">Unable to start drag send</string>
     <string name="pin_pool_screen_content_empty">No auto-saved images</string>
-    <string name="inspire_settings_notification_settings_title">Notification Icon Settings</string>
     <string name="inspire_settings_notification_icon">Show notification icon in bottom right corner</string>
     <string name="inspire_settings_notification_desc">Set notification listening permissions or manage black/white lists</string>
     <string name="inspire_settings_notification_behavior">Tap the icon to open a small window\nLong-press to open full screen or move it\nSwipe sideways to pin the icon\nSwipe up or down to remove it</string>
@@ -546,7 +551,6 @@
     <string name="inspire_settings_notification_display_time_seconds">%1$d s</string>
     <string name="inspire_settings_notification_permission">Check Permissions</string>
     <string name="inspire_settings_notification_permission_summary">Open the system notification listener settings to check or grant access</string>
-    <string name="inspire_settings_keyboard_settings_title">Keyboard Settings</string>
     <string name="inspire_settings_keyboard_type_title">Keyboard Type</string>
     <string name="inspire_settings_keyboard_type_desc">Select keyboard layout</string>
     <string name="inspire_settings_keyboard_type_double_key">Double Key</string>
@@ -1145,7 +1149,7 @@
     <string name="quick_search_clear_history_confirm_action">Clear</string>
     <string name="freeform_mode_7_sunshine">Mode 7 (Sunshine / Mi Freeform, app installation required)</string>
     <string name="action_view_settings_misc_description">Adjust wheel hints, animation and vibration</string>
-    <string name="appearance_settings_global_description">Adjust colors, icon packs and corner styles throughout the app</string>
+    <string name="appearance_settings_global_description">Adjust theme, colors, blur and icons throughout the app</string>
     <string name="appearance_settings_language_description">Choose the app display language</string>
     <string name="appearance_settings_wheel_description">Adjust the wheel background, blur and colors</string>
     <string name="appearance_settings_pointer_description">Adjust pointer colors and appearance</string>
@@ -1207,7 +1211,6 @@
     <string name="inspire_settings_pointer_touch_area_offset_dp">%1$d dp</string>
     <string name="inspire_settings_pin_pool_settings_description">Configure pin pool display and local rule extraction</string>
     <string name="inspire_settings_notification_settings_description">Manage notification icons, allowed apps and display duration</string>
-    <string name="inspire_settings_keyboard_settings_description">Choose a keyboard layout and adjust input options</string>
     <string name="screen_search_accessibility_mode">Use accessibility to read text instead of OCR</string>
     <string name="quick_search_history_cleared">History cleared</string>
     <string name="free_trigger_name_description">Give this trigger a recognizable name</string>
@@ -1423,14 +1426,14 @@
     <string name="action_seconds_summary">%1$s sec</string>
     <string name="action_placeholder_single">Add a transparent placeholder</string>
     <string name="global_press_settings_title">Global Long-press Drag Settings</string>
-    <string name="global_press_settings_description">Configure the hold duration and apps allowed to use global dragging</string>
+    <string name="global_press_settings_description">Provided by EVO independently of system drag and drop. Requires a running Shizuku service and authorization for EVO.</string>
     <string name="global_press_status_stopped">Stopped: disabled, empty allowlist, locked screen, or accessibility unavailable</string>
     <string name="global_press_status_standard_connecting">Connecting to Shizuku</string>
     <string name="global_press_cancel_failed">Background touch cancellation failed; the source page may still scroll. Export the EVO-TouchBlock logs.</string>
     <string name="global_press_status_standard_ready">Shizuku connected</string>
     <string name="global_press_status_unavailable">Failed: check Shizuku, authorization and touch access</string>
     <string name="global_press_title">Global long-press drag and drop</string>
-    <string name="global_press_description">Only apps in the allowlist can start a long-press drag.\nHold text or a visible image, then move after the light vibration to start recognition. Drag to the panel once the content is ready.\nHolding alone shows no panel. Haptic feedback requires vibration to be enabled.</string>
+    <string name="global_press_description">EVO provides this feature independently of system drag and drop. Enable the EVO accessibility service, start Shizuku, and grant EVO permission.\nOnly apps in the allowlist can start a long-press drag.\nHold text or a visible image, then move after the light vibration to start recognition. Drag to the panel once the content is ready.\nHolding alone shows no panel. Haptic feedback requires vibration to be enabled.</string>
     <string name="global_press_timeout">Hold duration before moving</string>
     <string name="global_press_allowed">Long-press drag app allowlist</string>
     <string name="global_press_milliseconds">%1$d ms</string>
@@ -1439,7 +1442,7 @@
         <item quantity="one">%1$d app allowed</item>
         <item quantity="other">%1$d apps allowed</item>
     </plurals>
-    <string name="global_press_permission_required">Global long-press drag requires EVO accessibility and a running, authorized Shizuku service with touchscreen access. Images use the visible screen region. Dragging attempts to cancel the source touch; system restrictions may prevent cancellation, so the source app may still respond to holding and moving.</string>
+    <string name="global_press_permission_required">EVO provides global long-press drag independently of system drag and drop. Enable the EVO accessibility service, start and authorize Shizuku, and ensure it can read touchscreen input. Images use the visible screen region. Dragging attempts to cancel the source touch; system restrictions may prevent cancellation, so the source app may still respond to holding and moving.</string>
     <string name="external_drop_conversion_title">Drag text/image conversion</string>
     <string name="external_drop_conversion_desc">Hover over Convert for about half a second to render text as an image or extract image text with local OCR. Keep holding to drag to the updated search engines or other tools. Leave and re-enter to restore the original content. Available for global long-press drags only; hidden during system drags.</string>
     <string name="external_drop_to_image">To image</string>

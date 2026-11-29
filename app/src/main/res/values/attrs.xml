@@ -23,6 +23,7 @@
         <attr name="settingsCardSummary" format="string" />
         <attr name="settingsCardExpanded" format="boolean" />
         <attr name="settingsCardExpandable" format="boolean" />
+        <attr name="settingsCardRowHeader" format="boolean" />
     </declare-styleable>
 
     <attr name="settingsRowTitle" format="string" />
