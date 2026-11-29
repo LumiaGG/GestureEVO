@@ -1,6 +1,7 @@
 package io.github.lumiagg.gestureevo.settings
 
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.ComponentName
 import android.content.Context
 import android.content.Context.ACCESSIBILITY_SERVICE
 import android.content.Intent
@@ -22,6 +23,7 @@ import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import io.github.lumiagg.gestureevo.R
 import io.github.lumiagg.gestureevo.databinding.ActivitySettingsBinding
+import io.github.lumiagg.gestureevo.gesture.GestureService
 import io.github.lumiagg.gestureevo.gesture.config.ActionConfig
 import io.github.lumiagg.gestureevo.gesture.config.FreeTriggerDataManager
 import io.github.lumiagg.gestureevo.gesture.config.GestureActionDataManager
@@ -340,10 +342,19 @@ suspend fun autoOpenAccessibilityService(context: Context): Boolean =
                     context.contentResolver,
                     Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
                 )
+                val targetService = ComponentName(context, GestureService::class.java).flattenToString()
+                val services = linkedSetOf<String>()
+                enabledService
+                    ?.split(':')
+                    ?.asSequence()
+                    ?.map(String::trim)
+                    ?.filter { it.isNotEmpty() && it != "null" }
+                    ?.forEach(services::add)
+                services.add(targetService)
                 Settings.Secure.putString(
                     context.contentResolver,
                     Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
-                    "$enabledService:${context.packageName}/${context.packageName}.gesture.GestureService"
+                    services.joinToString(":")
                 )
                 Settings.Secure.putInt(
                     context.contentResolver,

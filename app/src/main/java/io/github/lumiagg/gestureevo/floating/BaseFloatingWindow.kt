@@ -10,6 +10,7 @@ import android.view.Gravity
 import android.util.Log
 import android.view.View
 import android.view.WindowManager
+import io.github.lumiagg.gestureevo.utils.Rom
 import io.github.lumiagg.gestureevo.utils.postOnMain
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -28,6 +29,20 @@ abstract class BaseFloatingWindow(
     private val attachments = WindowAttachmentRegistry<View>()
     private val attachRetryJobs = IdentityHashMap<View, Job>()
     private val attachListeners = IdentityHashMap<View, View.OnAttachStateChangeListener>()
+
+    protected fun resolveVisibleOverlayAlpha(
+        width: Int = WindowManager.LayoutParams.MATCH_PARENT,
+        height: Int = WindowManager.LayoutParams.MATCH_PARENT,
+    ): Float {
+        val isFullScreen =
+            width == WindowManager.LayoutParams.MATCH_PARENT &&
+                height == WindowManager.LayoutParams.MATCH_PARENT
+        return if (isFullScreen && Rom.isOppoFamilyDevice()) {
+            COLOROS_SAFE_FULLSCREEN_OVERLAY_ALPHA
+        } else {
+            1f
+        }
+    }
 
     protected fun WindowManager.LayoutParams.configureAccessibilityOverlay(
         flags: Int,
@@ -48,6 +63,7 @@ abstract class BaseFloatingWindow(
         this.gravity = gravity
         this.x = x
         this.y = y
+        this.alpha = resolveVisibleOverlayAlpha(width, height)
         title?.let(::setTitle)
         if (allowDisplayCutout && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             layoutInDisplayCutoutMode =
@@ -161,5 +177,6 @@ abstract class BaseFloatingWindow(
 
     private companion object {
         const val DEFAULT_RETRY_DELAY_MILLIS = 200L
+        const val COLOROS_SAFE_FULLSCREEN_OVERLAY_ALPHA = 0.94f
     }
 }

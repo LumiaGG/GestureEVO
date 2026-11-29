@@ -128,7 +128,7 @@ internal fun backgroundAutoStartIntent(context: Context): Intent {
         manufacturer.contains("xiaomi") -> android.content.ComponentName(
             "com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"
         )
-        manufacturer.contains("oppo") -> android.content.ComponentName(
+        manufacturer.contains("oppo") || manufacturer.contains("oneplus") || manufacturer.contains("realme") -> android.content.ComponentName(
             "com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"
         )
         manufacturer.contains("vivo") -> android.content.ComponentName(

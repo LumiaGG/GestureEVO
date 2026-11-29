@@ -288,7 +288,7 @@ class InspireFloating(private val context: GestureService) :
             } finally {
                 withContext(Dispatchers.Main) {
                     if (captureGeneration == sessionGeneration) {
-                        layoutParams.alpha = 1f
+                        layoutParams.alpha = resolveVisibleOverlayAlpha()
                         updateViewLayoutSafely(inspireView, layoutParams)
                     }
                 }
@@ -383,7 +383,7 @@ class InspireFloating(private val context: GestureService) :
         invalidateSessionCapture()
         ocrSession?.close()
         ocrSession = null
-        layoutParams.alpha = 1f
+        layoutParams.alpha = resolveVisibleOverlayAlpha()
         updateViewLayoutSafely(inspireView, layoutParams)
     }
 

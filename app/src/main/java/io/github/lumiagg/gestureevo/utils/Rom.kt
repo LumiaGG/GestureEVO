@@ -148,6 +148,8 @@ object Rom {
     fun isOnePlusDevice(): Boolean = isOnePlusDeviceCached
     fun isRealmeDevice(): Boolean = isRealmeDeviceCached
     fun isOppoDevice(): Boolean = isOppoDeviceCached
+    fun isOppoFamilyDevice(): Boolean =
+        isOppoDeviceCached || isRealmeDeviceCached || isOnePlusDeviceCached
     fun isOriginOS(): Boolean = isOriginOSCached
 
     suspend fun isMiui13Plus(context: Context): Boolean = checkRom(context).isMiui13Plus()
