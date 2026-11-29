@@ -1426,14 +1426,14 @@
     <string name="action_seconds_summary">%1$s sec</string>
     <string name="action_placeholder_single">Add a transparent placeholder</string>
     <string name="global_press_settings_title">Global Long-press Drag Settings</string>
-    <string name="global_press_settings_description">Configure the hold duration and apps allowed to use global dragging</string>
+    <string name="global_press_settings_description">Provided by EVO independently of system drag and drop. Requires a running Shizuku service and authorization for EVO.</string>
     <string name="global_press_status_stopped">Stopped: disabled, empty allowlist, locked screen, or accessibility unavailable</string>
     <string name="global_press_status_standard_connecting">Connecting to Shizuku</string>
     <string name="global_press_cancel_failed">Background touch cancellation failed; the source page may still scroll. Export the EVO-TouchBlock logs.</string>
     <string name="global_press_status_standard_ready">Shizuku connected</string>
     <string name="global_press_status_unavailable">Failed: check Shizuku, authorization and touch access</string>
     <string name="global_press_title">Global long-press drag and drop</string>
-    <string name="global_press_description">Only apps in the allowlist can start a long-press drag.\nHold text or a visible image, then move after the light vibration to start recognition. Drag to the panel once the content is ready.\nHolding alone shows no panel. Haptic feedback requires vibration to be enabled.</string>
+    <string name="global_press_description">EVO provides this feature independently of system drag and drop. Enable the EVO accessibility service, start Shizuku, and grant EVO permission.\nOnly apps in the allowlist can start a long-press drag.\nHold text or a visible image, then move after the light vibration to start recognition. Drag to the panel once the content is ready.\nHolding alone shows no panel. Haptic feedback requires vibration to be enabled.</string>
     <string name="global_press_timeout">Hold duration before moving</string>
     <string name="global_press_allowed">Long-press drag app allowlist</string>
     <string name="global_press_milliseconds">%1$d ms</string>
@@ -1442,7 +1442,7 @@
         <item quantity="one">%1$d app allowed</item>
         <item quantity="other">%1$d apps allowed</item>
     </plurals>
-    <string name="global_press_permission_required">Global long-press drag requires EVO accessibility and a running, authorized Shizuku service with touchscreen access. Images use the visible screen region. Dragging attempts to cancel the source touch; system restrictions may prevent cancellation, so the source app may still respond to holding and moving.</string>
+    <string name="global_press_permission_required">EVO provides global long-press drag independently of system drag and drop. Enable the EVO accessibility service, start and authorize Shizuku, and ensure it can read touchscreen input. Images use the visible screen region. Dragging attempts to cancel the source touch; system restrictions may prevent cancellation, so the source app may still respond to holding and moving.</string>
     <string name="external_drop_conversion_title">Drag text/image conversion</string>
     <string name="external_drop_conversion_desc">Hover over Convert for about half a second to render text as an image or extract image text with local OCR. Keep holding to drag to the updated search engines or other tools. Leave and re-enter to restore the original content. Available for global long-press drags only; hidden during system drags.</string>
     <string name="external_drop_to_image">To image</string>
