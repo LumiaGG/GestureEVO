@@ -107,7 +107,7 @@
     <string name="external_action_permission_scope_link">仅当前 Link</string>
     <string name="appearance_settings_title">外观</string>
     <string name="appearance_settings_global_title">全局设置</string>
-    <string name="appearance_settings_global_description">统一调整全局配色、图标包和圆角等基础外观</string>
+    <string name="appearance_settings_global_description">统一调整主题、配色、模糊和图标外观</string>
     <string name="appearance_settings_icon_pack_hint">图标包</string>
     <string name="appearance_settings_icon_override_button">单独设置应用图标</string>
     <string name="appearance_settings_icon_override_summary">为单个应用指定自定义图标，覆盖图标包或默认图标</string>
@@ -118,6 +118,15 @@
     <string name="appearance_settings_icon_override_cleared">已清除</string>
     <string name="appearance_settings_global_icon_corner">全局图标圆角</string>
     <string name="appearance_settings_global_icon_corner_default">0%</string>
+    <string name="appearance_settings_dark_theme">深色主题</string>
+    <string name="appearance_settings_dark_theme_system">跟随系统设置</string>
+    <string name="appearance_settings_dark_theme_on">开启</string>
+    <string name="appearance_settings_dark_theme_off">关闭</string>
+    <string name="appearance_settings_global_background_blur">背景模糊（限制系统）</string>
+    <string name="appearance_settings_global_card_background_blur">卡片背景模糊</string>
+    <string name="appearance_settings_all_on">全部开启</string>
+    <string name="appearance_settings_all_off">全部关闭</string>
+    <string name="appearance_settings_partially_on">部分开启</string>
     <string name="appearance_settings_color_scheme_hint">选择色彩方案</string>
     <string name="appearance_settings_color_scheme_system">跟随系统壁纸</string>
     <string name="appearance_settings_color_scheme_forest">清新森林</string>

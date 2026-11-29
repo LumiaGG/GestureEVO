@@ -167,6 +167,30 @@ object SettingsSearchRegistry {
             keywords = listOf("语言", "language")
         ),
         entry(
+            id = "appearance_dark_theme",
+            titleResId = R.string.appearance_settings_dark_theme,
+            pageTitleResId = R.string.appearance_settings_title,
+            targetActivity = AppearanceSettingsActivity::class.java,
+            targetViewId = R.id.globalAppearanceCard,
+            keywords = listOf("深色模式", "夜间模式", "dark mode")
+        ),
+        entry(
+            id = "appearance_global_background_blur",
+            titleResId = R.string.appearance_settings_global_background_blur,
+            pageTitleResId = R.string.appearance_settings_title,
+            targetActivity = AppearanceSettingsActivity::class.java,
+            targetViewId = R.id.globalAppearanceCard,
+            keywords = listOf("全局背景模糊", "all background blur")
+        ),
+        entry(
+            id = "appearance_global_card_background_blur",
+            titleResId = R.string.appearance_settings_global_card_background_blur,
+            pageTitleResId = R.string.appearance_settings_title,
+            targetActivity = AppearanceSettingsActivity::class.java,
+            targetViewId = R.id.globalAppearanceCard,
+            keywords = listOf("全局卡片背景模糊", "all card blur")
+        ),
+        entry(
             id = "appearance_color_scheme",
             titleResId = R.string.appearance_settings_color_scheme_hint,
             pageTitleResId = R.string.appearance_settings_title,

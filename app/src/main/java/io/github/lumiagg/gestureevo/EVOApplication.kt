@@ -12,6 +12,7 @@ import android.content.res.Configuration
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import androidx.core.content.ContextCompat
+import io.github.lumiagg.gestureevo.settings.AppNightMode
 import io.github.lumiagg.gestureevo.settings.AppearanceSettingsActivity
 import io.github.lumiagg.gestureevo.utils.DynamicColorUtils
 import io.github.lumiagg.gestureevo.ocr.OCR_MIN_API
@@ -81,6 +82,7 @@ class EvoApplication : Application() {
         val preferences = runBlocking { settingsStore.data.first() }
         IconHelper.initializeFromPreferences(this, preferences)
         applySavedLanguage(preferences.readKey(AppearanceSettingsActivity.KEY_APP_LANGUAGE, ""))
+        AppNightMode.fromKey(preferences.readKey(AppNightMode.KEY, "")).apply(this)
         runBlocking { DynamicColorUtils.loadSavedScheme(this@EvoApplication, preferences) }
         DynamicColorUtils.applyAppWideColors(this)
         // Settings views read the shared palette while inflating, before any service starts.

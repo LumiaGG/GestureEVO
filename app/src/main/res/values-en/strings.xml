@@ -117,6 +117,15 @@
     <string name="appearance_settings_icon_override_cleared">Cleared</string>
     <string name="appearance_settings_global_icon_corner">Global Icon Corner</string>
     <string name="appearance_settings_global_icon_corner_default">0%</string>
+    <string name="appearance_settings_dark_theme">Dark theme</string>
+    <string name="appearance_settings_dark_theme_system">Follow system settings</string>
+    <string name="appearance_settings_dark_theme_on">On</string>
+    <string name="appearance_settings_dark_theme_off">Off</string>
+    <string name="appearance_settings_global_background_blur">Background blur (system dependent)</string>
+    <string name="appearance_settings_global_card_background_blur">Card background blur</string>
+    <string name="appearance_settings_all_on">All on</string>
+    <string name="appearance_settings_all_off">All off</string>
+    <string name="appearance_settings_partially_on">Partially on</string>
     <string name="appearance_settings_color_scheme_hint">Choose a scheme</string>
     <string name="appearance_settings_color_scheme_system">Follow wallpaper</string>
     <string name="appearance_settings_color_scheme_forest">Fresh Forest</string>
@@ -1145,7 +1154,7 @@
     <string name="quick_search_clear_history_confirm_action">Clear</string>
     <string name="freeform_mode_7_sunshine">Mode 7 (Sunshine / Mi Freeform, app installation required)</string>
     <string name="action_view_settings_misc_description">Adjust wheel hints, animation and vibration</string>
-    <string name="appearance_settings_global_description">Adjust colors, icon packs and corner styles throughout the app</string>
+    <string name="appearance_settings_global_description">Adjust theme, colors, blur and icons throughout the app</string>
     <string name="appearance_settings_language_description">Choose the app display language</string>
     <string name="appearance_settings_wheel_description">Adjust the wheel background, blur and colors</string>
     <string name="appearance_settings_pointer_description">Adjust pointer colors and appearance</string>
