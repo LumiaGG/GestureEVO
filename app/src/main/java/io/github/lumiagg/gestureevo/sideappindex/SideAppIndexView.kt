@@ -1,6 +1,10 @@
 package io.github.lumiagg.gestureevo.sideappindex
 
+import android.animation.AnimatorSet
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
@@ -13,15 +17,19 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.animation.doOnEnd
 import androidx.core.graphics.Insets
 import androidx.core.view.OneShotPreDrawListener
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnPreDraw
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.core.widget.TextViewCompat
+import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.card.MaterialCardView
@@ -34,6 +42,7 @@ import io.github.lumiagg.gestureevo.utils.ScreenTouch
 import io.github.lumiagg.gestureevo.utils.dp2px
 import io.github.lumiagg.gestureevo.utils.icon.bindAppIcon
 import kotlinx.coroutines.CoroutineScope
+import kotlin.math.abs
 
 internal class SideAppIndexView(
     context: Context,
@@ -46,13 +55,18 @@ internal class SideAppIndexView(
     private val card = MaterialCardView(ContextThemeWrapper(context, R.style.Theme_GestureEVO)).apply {
         radius = 24.dp2px
         isClickable = true
+        rippleColor = ColorStateList.valueOf(Color.TRANSPARENT)
         useCompatPadding = false
     }
     private var appearance = SideAppIndexAppearance()
     private val backdrop = GradientDrawable().apply {
         gradientType = GradientDrawable.RADIAL_GRADIENT
         gradientRadius = 1f
+        alpha = 0
     }
+    private var transition: AnimatorSet? = null
+    private var closing = false
+    private val edgeOffset = (if (left) -14 else 14).dp2px
     private var safeInsets = Insets.NONE
     val backgroundBlurEnabled: Boolean get() = appearance.backgroundBlur
     private val cardLayout = LayoutParams(224.dp2px.toInt(), LayoutParams.MATCH_PARENT,
@@ -91,6 +105,7 @@ internal class SideAppIndexView(
     private var letter: Char? = null
     private var tracking: SideAppIndexDrag? = null
     private var directIndexTouch = false
+    private var outsideTap: ScreenTouch? = null
     private var edgeScroll = 0
     private var trackedAppPoint: ScreenTouch? = null
     private var pendingHighlight: OneShotPreDrawListener? = null
@@ -110,7 +125,12 @@ internal class SideAppIndexView(
     init {
         isFocusableInTouchMode = true
         background = backdrop
-        setOnClickListener { onDismiss() }
+        card.alpha = 0f
+        card.translationX = edgeOffset
+        ViewCompat.replaceAccessibilityAction(this, AccessibilityActionCompat.ACTION_DISMISS, null) { _, _ ->
+            if (!closing) onDismiss()
+            true
+        }
         ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
             val safe = insets.getInsetsIgnoringVisibility(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
@@ -173,6 +193,53 @@ internal class SideAppIndexView(
         refreshTheme()
     }
 
+    fun playEnter() {
+        if (!closing && isAttachedToWindow) animatePanel(entering = true).start()
+    }
+
+    fun playExit(onProgress: (Float) -> Unit, onClosed: () -> Unit) {
+        closing = true
+        finishTracking()
+        if (!isLaidOut || card.alpha == 0f) {
+            onProgress(0f)
+            onClosed()
+            return
+        }
+        animatePanel(entering = false, onProgress = onProgress).apply {
+            doOnEnd {
+                transition = null
+                onClosed()
+            }
+            start()
+        }
+    }
+
+    fun finishExit() {
+        if (closing) transition?.end()
+    }
+
+    private fun animatePanel(
+        entering: Boolean,
+        onProgress: (Float) -> Unit = {},
+    ): AnimatorSet {
+        transition?.cancel()
+        val fade = ValueAnimator.ofFloat(card.alpha, if (entering) 1f else 0f).apply {
+            addUpdateListener {
+                val alpha = it.animatedValue as Float
+                card.alpha = alpha
+                backdrop.alpha = (255 * alpha).toInt()
+                onProgress(1f - it.animatedFraction)
+            }
+        }
+        val slide = ObjectAnimator.ofFloat(card, View.TRANSLATION_X, if (entering) 0f else edgeOffset).apply {
+            interpolator = if (entering) OvershootInterpolator(1.3f) else FastOutSlowInInterpolator()
+        }
+        return AnimatorSet().apply {
+            duration = if (entering) 250L else 220L
+            playTogether(fade, slide)
+        }.also { transition = it }
+    }
+
     fun refreshTheme() {
         GlassEffectUtils.applyCardStyle(
             card, DynamicColorUtils.surfaceContainerHighColor, appearance.cardBlur,
@@ -222,6 +289,8 @@ internal class SideAppIndexView(
     }
 
     override fun onDetachedFromWindow() {
+        transition?.cancel()
+        transition = null
         finishTracking()
         super.onDetachedFromWindow()
     }
@@ -238,13 +307,14 @@ internal class SideAppIndexView(
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) onDismiss()
+            if (!closing && event.action == KeyEvent.ACTION_UP && !event.isCanceled) onDismiss()
             return true
         }
         return super.dispatchKeyEvent(event)
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (closing) return true
         if (tracking != null && !directIndexTouch) return true
         if (event.actionMasked == MotionEvent.ACTION_DOWN && containsScreenPoint(index, event.rawX, event.rawY)) {
             directIndexTouch = true
@@ -259,6 +329,29 @@ internal class SideAppIndexView(
         if (handleTracking(event)) directIndexTouch = false
         return true
     }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        // Empty backdrop space handles dismissal without a pressed drawable.
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> outsideTap = ScreenTouch.from(event)
+            MotionEvent.ACTION_MOVE -> {
+                val start = outsideTap ?: return true
+                if (!isOutsideTap(event, start)) outsideTap = null
+            }
+            MotionEvent.ACTION_UP -> {
+                val start = outsideTap
+                outsideTap = null
+                if (start != null && isOutsideTap(event, start)) onDismiss()
+            }
+            MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> outsideTap = null
+        }
+        return true
+    }
+
+    private fun isOutsideTap(event: MotionEvent, start: ScreenTouch): Boolean =
+        event.getPointerId(0) == start.pointerId &&
+            abs(event.rawX - start.x) <= slop && abs(event.rawY - start.y) <= slop &&
+            !containsScreenPoint(card, event.rawX, event.rawY)
 
     fun beginTracking(touch: ScreenTouch) {
         finishTracking()

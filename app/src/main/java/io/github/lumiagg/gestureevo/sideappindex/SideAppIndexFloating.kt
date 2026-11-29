@@ -28,8 +28,10 @@ import kotlinx.coroutines.launch
 internal class SideAppIndexFloating(private val service: GestureService) :
     BaseFloatingWindow(service, service, "SideAppIndex") {
     private var panel: SideAppIndexView? = null
+    private var exitingPanel: SideAppIndexView? = null
     private var sessionJob: Job? = null
     private val originOs = Rom.isOriginOS()
+    private var backgroundBlurRadius = 0
 
     fun show(side: String, touch: ScreenTouch?, anchorY: Float? = null) {
         hide()
@@ -39,7 +41,7 @@ internal class SideAppIndexFloating(private val service: GestureService) :
         val view = SideAppIndexView(
             service, side == TriggerSide.LEFT, touch?.y ?: anchorY, scope,
             onOpen = { openApp(it, side) },
-            onDismiss = ::hide,
+            onDismiss = { dismiss() },
         )
         panel = view
         touch?.let(view::beginTracking)
@@ -52,7 +54,11 @@ internal class SideAppIndexFloating(private val service: GestureService) :
             )
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) setFitInsetsTypes(0)
         }
-        if (!attachViewSafely(view, params, onAttached = { view.requestFocus() })) {
+        if (!attachViewSafely(view, params, onAttached = {
+                view.requestFocus()
+                view.doOnPreDraw { if (panel === view) view.playEnter() }
+            })
+        ) {
             hide()
             return
         }
@@ -83,18 +89,21 @@ internal class SideAppIndexFloating(private val service: GestureService) :
     ) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         val radius = if (enabled) 72 else 0
-        if (originOs || !view.isAttachedToWindow) {
+        if (!view.isAttachedToWindow || (originOs && !view.isLaidOut)) {
             view.doOnPreDraw {
                 if (panel !== view || view.backgroundBlurEnabled != enabled) return@doOnPreDraw
-                if (originOs && OverlaySurfaceBlur.apply(view, radius)) {
-                    if (params.blurBehindRadius != 0) applyWindowBlur(view, params, 0)
-                    return@doOnPreDraw
-                }
-                applyWindowBlur(view, params, radius)
+                updateBackgroundBlurRadius(view, params, radius)
             }
             return
         }
-        applyWindowBlur(view, params, radius)
+        updateBackgroundBlurRadius(view, params, radius)
+    }
+
+    private fun updateBackgroundBlurRadius(view: SideAppIndexView, params: WindowManager.LayoutParams, radius: Int) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || backgroundBlurRadius == radius) return
+        backgroundBlurRadius = radius
+        val useSurfaceBlur = originOs && OverlaySurfaceBlur.apply(view, radius)
+        applyWindowBlur(view, params, if (useSurfaceBlur) 0 else radius)
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
@@ -118,13 +127,14 @@ internal class SideAppIndexFloating(private val service: GestureService) :
             .groupBy { appIndexLetter(it.name, it.pinyinFK) }
 
     private fun openApp(app: APPModel, side: String) {
-        hide()
-        service.launch {
-            val link = uriBuilder(GestureActionType.OPEN_APP)
-                .appendQueryParameter("pkg", app.pkgName)
-                .appendQueryParameter("userId", app.userId.toString())
-                .build()
-            ActionProxy(service, link.toString()).execute(side = side)
+        dismiss {
+            service.launch {
+                val link = uriBuilder(GestureActionType.OPEN_APP)
+                    .appendQueryParameter("pkg", app.pkgName)
+                    .appendQueryParameter("userId", app.userId.toString())
+                    .build()
+                ActionProxy(service, link.toString()).execute(side = side)
+            }
         }
     }
 
@@ -137,10 +147,30 @@ internal class SideAppIndexFloating(private val service: GestureService) :
     }
 
     fun hide() {
+        exitingPanel?.finishExit()
+        takeActivePanel()?.let { detachViewSafely(it) }
+        backgroundBlurRadius = 0
+    }
+
+    private fun dismiss(onClosed: () -> Unit = {}) {
+        val view = takeActivePanel() ?: return
+        exitingPanel = view
+        val params = view.layoutParams as? WindowManager.LayoutParams
+        val startRadius = backgroundBlurRadius
+        view.playExit(onProgress = { remaining ->
+            if (params != null) updateBackgroundBlurRadius(view, params, (startRadius * remaining).toInt())
+        }) {
+            if (exitingPanel !== view) return@playExit
+            exitingPanel = null
+            backgroundBlurRadius = 0
+            detachViewSafely(view)
+            onClosed()
+        }
+    }
+
+    private fun takeActivePanel(): SideAppIndexView? {
         sessionJob?.cancel()
         sessionJob = null
-        val view = panel ?: return
-        panel = null
-        detachViewSafely(view)
+        return panel.also { panel = null }
     }
 }

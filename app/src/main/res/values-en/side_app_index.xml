@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="gesture_action_side_app_index">Side app index</string>
+  <string name="side_app_index_appearance_description">Adjust the background color, background blur, and card blur</string>
   <string name="side_app_index_background_blur">Side index background blur</string>
   <string name="side_app_index_card_blur">Side index card blur</string>
   <string name="side_app_index_background_color">Side index background color</string>

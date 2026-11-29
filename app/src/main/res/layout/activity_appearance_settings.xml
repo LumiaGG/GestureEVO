@@ -378,6 +378,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/settings_card_spacing"
         app:settingsCardTitle="@string/gesture_action_side_app_index"
+        app:settingsCardSummary="@string/side_app_index_appearance_description"
         app:settingsCardExpanded="false">
         <LinearLayout
           android:layout_width="match_parent"
