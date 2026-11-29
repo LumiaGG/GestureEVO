@@ -99,6 +99,7 @@ internal fun showActionSelectBottomSheet(
                         GestureActionType.OTHER_LINK -> R.drawable.ic_baseline_insert_link_24
                         GestureActionType.CLIPBOARD_ACTION -> R.drawable.ic_baseline_content_copy_24
                         GestureActionType.SHOW_ACTION_VIEW -> R.drawable.baseline_menu_24
+                        GestureActionType.SIDE_APP_INDEX -> R.drawable.ic_side_app_index_24
                         else -> R.drawable.baseline_gesture_24
                     })
                     imageTintList = ColorStateList.valueOf(DynamicColorUtils.primaryColor)
@@ -169,6 +170,7 @@ internal fun actionCategories(
             simple(GestureActionType.PIN_POOL), simple(GestureActionType.POINTER), simple(GestureActionType.KEYBOARD)
         ),
         R.string.quick_setup_category_apps to listOf(
+            simple(GestureActionType.SIDE_APP_INDEX),
             ActionChoice(GestureActionType.OPEN_APP), ActionChoice(GestureActionType.OPEN_ACTIVITY),
             ActionChoice(GestureActionType.OTHER_SHORTCUT), ActionChoice(GestureActionType.FREEZE_APP),
             simple(GestureActionType.FREEFORM_FOREGROUND)

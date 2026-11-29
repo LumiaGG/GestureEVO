@@ -72,6 +72,7 @@ object EventBusManager {
     val searchEventBus = MutableSharedFlow<SearchEvent>()
     val pinPoolEventBus = MutableSharedFlow<PinPoolEvent>()
     val screenSearchEventBus = MutableSharedFlow<ScreenSearchEvent>()
+    internal val sideAppIndexEventBus = MutableSharedFlow<String>()
 
     fun produceActionViewEvent(lifecycleScope: CoroutineScope, event: ActionViewEvent) =
         lifecycleScope.launch {

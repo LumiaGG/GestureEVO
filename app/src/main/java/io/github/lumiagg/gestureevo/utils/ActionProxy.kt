@@ -35,6 +35,7 @@ import io.github.lumiagg.gestureevo.gesture.EventBusManager.produceKeyboardEvent
 import io.github.lumiagg.gestureevo.gesture.EventBusManager.producePinPoolEvent
 import io.github.lumiagg.gestureevo.gesture.EventBusManager.producePointerEvent
 import io.github.lumiagg.gestureevo.gesture.EventBusManager.produceScreenSearchEvent
+import io.github.lumiagg.gestureevo.gesture.EventBusManager.sideAppIndexEventBus
 import io.github.lumiagg.gestureevo.gesture.InspireEvent
 import io.github.lumiagg.gestureevo.gesture.KeyboardEvent
 import io.github.lumiagg.gestureevo.gesture.PinPoolEvent
@@ -267,6 +268,10 @@ class ActionProxy(private val context: Context, linkString: String) {
 
             GestureActionType.POINTER -> {
                 producePointerEvent(PointerEvent(enable = true, needShowTouchView = !timeout, side = TriggerSide.peek()))
+            }
+
+            GestureActionType.SIDE_APP_INDEX -> {
+                sideAppIndexEventBus.emit(TriggerSide.peek() ?: TriggerSide.RIGHT)
             }
 
             GestureActionType.PIN_POOL -> {

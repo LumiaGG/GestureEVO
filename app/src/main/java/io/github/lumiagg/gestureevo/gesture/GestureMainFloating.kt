@@ -13,6 +13,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.util.Log
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.WindowInsets
@@ -42,6 +43,8 @@ import io.github.lumiagg.gestureevo.settings.ActionViewSettingsActivity.Companio
 import io.github.lumiagg.gestureevo.settings.ActionViewSettingsActivity.Companion.KEY_SELECTED_HINT_ICON
 import io.github.lumiagg.gestureevo.settings.AppearanceSettingsActivity.Companion.KEY_WHEEL_BACKGROUND_BLUR
 import io.github.lumiagg.gestureevo.settings.GestureAddActionActivity
+import io.github.lumiagg.gestureevo.sideappindex.SideAppIndexTouch
+import io.github.lumiagg.gestureevo.sideappindex.sideAppIndexOpensImmediately
 import io.github.lumiagg.gestureevo.utils.ActionProxy
 import io.github.lumiagg.gestureevo.utils.GestureActionLink
 import io.github.lumiagg.gestureevo.utils.OverlaySurfaceBlur
@@ -60,13 +63,29 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class GestureMainFloating(private val context: GestureService) :
+class GestureMainFloating private constructor(
+    private val context: GestureService,
+    private val sideAppIndexHandoff: SideAppIndexHandoff?,
+) :
     BaseFloatingWindow(context, context, TAG) {
+    constructor(context: GestureService) : this(context, null)
+
+    internal constructor(
+        context: GestureService,
+        openSideAppIndex: (TriggerSide.Point, Boolean, SideAppIndexTouch?) -> Unit,
+        forwardSideAppIndexTouch: (MotionEvent) -> Unit,
+    ) : this(context, SideAppIndexHandoff(openSideAppIndex, forwardSideAppIndexTouch))
+
+    private class SideAppIndexHandoff(
+        val open: (TriggerSide.Point, Boolean, SideAppIndexTouch?) -> Unit,
+        val forward: (MotionEvent) -> Unit,
+    )
 
     val actionView: MainActionView =
         GestureActionViewBinding.inflate(LayoutInflater.from(context)).root
     val layoutParams: WindowManager.LayoutParams = WindowManager.LayoutParams()
     private var touchEnabled = true
+    private var cancellingTriggerTouch = false
     private var backgroundBlurActive = false
     private var backgroundBlurAnimator: ValueAnimator? = null
     private var backgroundBlurRadius = 0
@@ -191,6 +210,7 @@ class GestureMainFloating(private val context: GestureService) :
     }
 
     private fun initActionView() {
+        actionView.capturesNativeWheelTouch = sideAppIndexHandoff != null
         actionView.backgroundBlurCallback = { isShow -> playBackgroundBlurAnim(isShow) }
         actionView.onHideRequestedCallback = {
             Log.d(
@@ -315,6 +335,16 @@ class GestureMainFloating(private val context: GestureService) :
                 }
 
                 fun execute(link: String?) {
+                    val anchor = actionViewAnchor()
+                    if (link.toGestureActionType() == GestureActionType.SIDE_APP_INDEX) {
+                        if (actionView.isCancellingNativeTouch || cancellingTriggerTouch) return
+                        if (sideAppIndexHandoff != null && sideAppIndexOpensImmediately(link)) {
+                            val nativeTouch = actionView.nativeTouch.takeUnless { isUp }
+                            if (nativeTouch != null) actionView.holdNativeTouch(sideAppIndexHandoff.forward)
+                            sideAppIndexHandoff.open(anchor, isUp, nativeTouch)
+                            return
+                        }
+                    }
                     val triggerTag = sourceTriggerTag
                     val keepBackgroundBlur = backgroundBlurActive && isSearchActionLink(link)
                     if (keepBackgroundBlur) {
@@ -322,7 +352,7 @@ class GestureMainFloating(private val context: GestureService) :
                     }
                     context.launch(Dispatchers.Default) {
                         link?.let {
-                            ActionProxy(context, it).execute(actionViewAnchor(), sourceTriggerTag = triggerTag)
+                            ActionProxy(context, it).execute(anchor, sourceTriggerTag = triggerTag)
                         }
                     }
                 }
@@ -549,6 +579,15 @@ class GestureMainFloating(private val context: GestureService) :
                     "visible=${actionView.isVisible} requested=${isAttachRequested(actionView)}"
         )
         actionView.hide()
+    }
+
+    internal fun forwardTriggerTouch(event: MotionEvent) {
+        cancellingTriggerTouch = event.actionMasked == MotionEvent.ACTION_CANCEL
+        try {
+            actionView.onTouchEvent(event)
+        } finally {
+            cancellingTriggerTouch = false
+        }
     }
 
     fun destroy() = context.postOnMain {

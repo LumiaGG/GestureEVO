@@ -1,5 +1,7 @@
 package io.github.lumiagg.gestureevo.gesture.ui
 
+import io.github.lumiagg.gestureevo.sideappindex.SideAppIndexTouch
+
 import io.github.lumiagg.gestureevo.databinding.GestureActionConfigPromptViewBinding
 import android.annotation.SuppressLint
 import android.animation.ValueAnimator
@@ -320,6 +322,55 @@ class MainActionView : ActionView {
     }
 
     @SuppressLint("ClickableViewAccessibility")
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        val handoff = nativeTouchHandoff
+        if (handoff != null) {
+            val ended = nativeTouchEnded(event)
+            handoff(event)
+            if (ended) cancelNativeTouchHandoff()
+            return true
+        }
+        if (!capturesNativeWheelTouch || workMode != WorkMode.ACTIVE || isConfigMode) {
+            return super.dispatchTouchEvent(event)
+        }
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            nativeTouch = SideAppIndexTouch.from(event, 0)
+        } else {
+            val index = nativeTouch?.let { event.findPointerIndex(it.pointerId) } ?: -1
+            nativeTouch = if (nativeTouchEnded(event) || index < 0) null else SideAppIndexTouch.from(event, index)
+        }
+        isCancellingNativeTouch = event.actionMasked == MotionEvent.ACTION_CANCEL
+        try {
+            return super.dispatchTouchEvent(event) || event.actionMasked == MotionEvent.ACTION_DOWN
+        } finally {
+            isCancellingNativeTouch = false
+        }
+    }
+
+    internal var capturesNativeWheelTouch = false
+    internal var nativeTouch: SideAppIndexTouch? = null
+        private set
+    internal var isCancellingNativeTouch = false
+        private set
+    private var nativeTouchHandoff: ((MotionEvent) -> Unit)? = null
+
+    private fun nativeTouchEnded(event: MotionEvent): Boolean =
+        event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL ||
+            (event.actionMasked == MotionEvent.ACTION_POINTER_UP &&
+                event.getPointerId(event.actionIndex) == nativeTouch?.pointerId)
+
+    internal fun holdNativeTouch(forward: (MotionEvent) -> Unit) {
+        nativeTouchHandoff = forward
+    }
+
+    internal fun cancelNativeTouchHandoff() {
+        nativeTouch = null
+        if (nativeTouchHandoff == null) return
+        nativeTouchHandoff = null
+        hide()
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         // Only DOWN event is dispatched to child views
         when {
@@ -491,6 +542,14 @@ class MainActionView : ActionView {
             itemMenuOverlay.hide()
             subActionView.hideItemMenu()
             subActionView.hideShrink()
+            if (nativeTouchHandoff != null) {
+                // Keep the window attached until Android finishes the stream it owns.
+                animate().cancel()
+                alpha = 0f
+                backgroundBlurCallback.invoke(false)
+                return@postOnMain
+            }
+            nativeTouch = null
             if (isVisible) {
                 if (!keepBackgroundBlur) {
                     backgroundBlurCallback.invoke(false)
@@ -503,6 +562,8 @@ class MainActionView : ActionView {
     }
 
     fun release() {
+        nativeTouch = null
+        nativeTouchHandoff = null
         cancelPositionAnimation()
         animate().cancel()
         itemMenuOverlay.hide()
