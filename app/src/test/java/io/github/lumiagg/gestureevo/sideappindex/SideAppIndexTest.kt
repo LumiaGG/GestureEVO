@@ -7,6 +7,12 @@ import org.junit.Test
 
 class SideAppIndexTest {
     @Test
+    fun reversingLetterOrderMovesTheNonLetterGroupToTheEnd() {
+        assertEquals("#ABCDEFGHIJKLMNOPQRSTUVWXYZ", appIndexLetters(reverseLetters = false))
+        assertEquals("ZYXWVUTSRQPONMLKJIHGFEDCBA#", appIndexLetters(reverseLetters = true))
+    }
+
+    @Test
     fun releaseOutsideDismissesOnlyAfterDragging() {
         val drag = SideAppIndexDrag(0, 20f, 100f, left = true, slop = 8)
         assertFalse(drag.dismissesOnRelease(20f, 103f, outsideCard = true))
@@ -18,7 +24,6 @@ class SideAppIndexTest {
     @Test
     fun groupEdgeRequiresAnAdditionalPullInTheSameDirection() {
         val pull = AppIndexEdgePull()
-        assertEquals('#', APP_INDEX_LETTERS.first())
         assertFalse(pull.update(100f, 1, 42f))
         assertFalse(pull.update(139f, 1, 42f))
         assertTrue(pull.update(142f, 1, 42f))

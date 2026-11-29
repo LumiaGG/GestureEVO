@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="gesture_action_side_app_index">Side app index</string>
+  <string name="side_app_index_settings_summary">Change the letter order in the side app index</string>
+  <string name="side_app_index_reverse_letters">Reverse letter order</string>
+  <string name="side_app_index_reverse_letters_summary">Show index letters from Z to A, with the # group last</string>
   <string name="side_app_index_appearance_description">Adjust the background color, background blur, and card blur</string>
   <string name="side_app_index_background_blur">Side index background blur</string>
   <string name="side_app_index_card_blur">Side index card blur</string>

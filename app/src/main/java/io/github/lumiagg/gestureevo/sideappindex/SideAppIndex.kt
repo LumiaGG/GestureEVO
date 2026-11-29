@@ -3,6 +3,10 @@ package io.github.lumiagg.gestureevo.sideappindex
 import kotlin.math.abs
 
 internal const val APP_INDEX_LETTERS = "#ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+internal const val KEY_SIDE_APP_INDEX_REVERSE_LETTERS = "key_side_app_index_reverse_letters"
+
+internal fun appIndexLetters(reverseLetters: Boolean): String =
+    if (reverseLetters) APP_INDEX_LETTERS.reversed() else APP_INDEX_LETTERS
 
 internal class AppIndexEdgePull {
     private var direction = 0

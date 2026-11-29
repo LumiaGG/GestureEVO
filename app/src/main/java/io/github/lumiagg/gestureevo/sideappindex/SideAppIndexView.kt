@@ -170,7 +170,14 @@ internal class SideAppIndexView(
         }
         card.addView(panel, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(card, cardLayout)
-        for (key in APP_INDEX_LETTERS) {
+        refreshTheme()
+    }
+
+    fun showApps(result: Result<Map<Char, List<APPModel>>>, reverseLetters: Boolean) {
+        groups = result.getOrNull().orEmpty()
+        val indexOrder = appIndexLetters(reverseLetters)
+        availableSections = indexOrder.filter { it in groups }
+        for (key in indexOrder) {
             val label = TextView(context).apply {
                 text = key.toString()
                 textSize = 12f
@@ -182,13 +189,6 @@ internal class SideAppIndexView(
             indexLabels[key] = label
             index.addView(label, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         }
-        refreshTheme()
-    }
-
-    fun showApps(result: Result<Map<Char, List<APPModel>>>) {
-        groups = result.getOrNull().orEmpty()
-        availableSections = APP_INDEX_LETTERS.filter { it in groups }
-        indexLabels.forEach { (key, label) -> updateIndexLabel(key, label) }
         status.visibility = if (groups.isEmpty()) VISIBLE else GONE
         status.setText(if (result.isFailure) R.string.side_app_index_load_failed else R.string.side_app_index_empty)
         availableSections.firstOrNull()?.let(::selectSection)
@@ -561,11 +561,11 @@ internal class SideAppIndexView(
         if (!index.isLaidOut) return
         index.getLocationOnScreen(origin)
         val localY = y - origin[1]
-        val position = APP_INDEX_LETTERS.indices.firstOrNull {
-            val label = index.getChildAt(it)
+        val key = availableSections.firstOrNull { key ->
+            val label = indexLabels.getValue(key)
             label.visibility == VISIBLE && localY >= label.top && localY < label.bottom
         } ?: return
-        selectSection(APP_INDEX_LETTERS[position])
+        selectSection(key)
     }
 
     private fun appPositionAt(x: Float, y: Float): Int {

@@ -14,6 +14,7 @@ import io.github.lumiagg.gestureevo.utils.ActionProxy
 import io.github.lumiagg.gestureevo.utils.Rom
 import io.github.lumiagg.gestureevo.utils.ScreenTouch
 import io.github.lumiagg.gestureevo.utils.ioResult
+import io.github.lumiagg.gestureevo.utils.readKey
 import io.github.lumiagg.gestureevo.utils.settingsStore
 import io.github.lumiagg.gestureevo.utils.uriBuilder
 import kotlinx.coroutines.CoroutineScope
@@ -62,8 +63,9 @@ internal class SideAppIndexFloating(private val service: GestureService) :
         }
         observeAppearance(scope, view, params)
         scope.launch(Dispatchers.Main.immediate) {
+            val reverseLetters = service.settingsStore.readKey(KEY_SIDE_APP_INDEX_REVERSE_LETTERS, false)
             val apps = ioResult { loadAppsBySection() }
-            if (panel === view) view.showApps(apps)
+            if (panel === view) view.showApps(apps, reverseLetters)
         }
     }
 
