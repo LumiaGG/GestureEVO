@@ -49,7 +49,7 @@ internal class SideAppIndexView(
     private val left: Boolean,
     private val anchorY: Float?,
     private val iconScope: CoroutineScope,
-    private val onOpen: (APPModel) -> Unit,
+    private val onOpen: (APPModel, Boolean) -> Unit,
     private val onDismiss: () -> Unit,
 ) : FrameLayout(context) {
     private val card = MaterialCardView(ContextThemeWrapper(context, R.style.Theme_GestureEVO)).apply {
@@ -106,6 +106,15 @@ internal class SideAppIndexView(
     private var tracking: SideAppIndexDrag? = null
     private var directIndexTouch = false
     private var outsideTap: ScreenTouch? = null
+    private var directAppDown: ScreenTouch? = null
+    private var heldApp: APPModel? = null
+    private var holdConfirmed = false
+    private val confirmHold = Runnable {
+        if (heldApp != null && !closing) {
+            holdConfirmed = true
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        }
+    }
     private var edgeScroll = 0
     private var trackedAppPoint: ScreenTouch? = null
     private var pendingHighlight: OneShotPreDrawListener? = null
@@ -117,7 +126,7 @@ internal class SideAppIndexView(
                 return
             }
             list.scrollBy(0, edgeScroll)
-            rows.highlight(appPositionAt(point.x, point.y))
+            highlightAppAt(point)
             postOnAnimation(this)
         }
     }
@@ -323,26 +332,66 @@ internal class SideAppIndexView(
             return true
         }
         if (!directIndexTouch) {
-            if (event.actionMasked == MotionEvent.ACTION_UP && listTouchY != null &&
-                isOutsideCard(event.rawX, event.rawY)
-            ) {
-                val cancel = MotionEvent.obtain(event)
-                try {
-                    cancel.action = MotionEvent.ACTION_CANCEL
-                    observeListSwipe(cancel)
-                    super.dispatchTouchEvent(cancel)
-                } finally {
-                    cancel.recycle()
-                }
-                onDismiss()
-                return true
-            }
-            observeListSwipe(event)
-            return super.dispatchTouchEvent(event)
+            return dispatchPanelTouch(event)
         }
         if (handleTracking(event)) directIndexTouch = false
         return true
     }
+
+    private fun dispatchPanelTouch(event: MotionEvent): Boolean {
+        val point = ScreenTouch.from(event)
+        val action = event.actionMasked
+        if (action == MotionEvent.ACTION_UP) {
+            val dismiss = listTouchY != null && isOutsideCard(point.x, point.y)
+            val openFreeform = heldApp?.takeIf { holdConfirmed && directHoldMatches(point) }
+            clearDirectHold()
+            if (dismiss || openFreeform != null) {
+                cancelChildTouch(event)
+                if (dismiss) onDismiss() else openFreeform?.let { onOpen(it, true) }
+                return true
+            }
+        } else {
+            updateDirectHold(action, point)
+        }
+        observeListSwipe(event)
+        return super.dispatchTouchEvent(event)
+    }
+
+    private fun cancelChildTouch(event: MotionEvent) {
+        val cancel = MotionEvent.obtain(event)
+        try {
+            cancel.action = MotionEvent.ACTION_CANCEL
+            observeListSwipe(cancel)
+            super.dispatchTouchEvent(cancel)
+        } finally {
+            cancel.recycle()
+        }
+    }
+
+    private fun updateDirectHold(action: Int, point: ScreenTouch) {
+        when (action) {
+            MotionEvent.ACTION_DOWN -> {
+                val app = appAt(point)
+                directAppDown = point.takeIf { app != null }
+                armHold(app)
+            }
+            MotionEvent.ACTION_MOVE -> if (!directHoldMatches(point)) clearDirectHold()
+            MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> clearDirectHold()
+        }
+    }
+
+    private fun directHoldMatches(point: ScreenTouch): Boolean {
+        val start = directAppDown ?: return false
+        return point.pointerId == start.pointerId && appAt(point) === heldApp &&
+            abs(point.x - start.x) <= slop && abs(point.y - start.y) <= slop
+    }
+
+    private fun clearDirectHold() {
+        directAppDown = null
+        armHold(null)
+    }
+
+    private fun appAt(point: ScreenTouch): APPModel? = rows.apps.getOrNull(appPositionAt(point.x, point.y))
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         // Empty backdrop space handles dismissal without a pressed drawable.
@@ -392,10 +441,11 @@ internal class SideAppIndexView(
             val dismiss = drag.dismissesOnRelease(point.x, point.y, isOutsideCard(point.x, point.y))
             val selected = rows.apps.getOrNull(rows.highlighted)
                 ?.takeIf { drag.confirms(rows.highlighted, appPositionAt(point.x, point.y)) }
+            val freeform = holdConfirmed && selected === heldApp
             finishTracking()
             when {
                 dismiss -> onDismiss()
-                selected != null -> onOpen(selected)
+                selected != null -> onOpen(selected, freeform)
             }
             return true
         }
@@ -408,14 +458,31 @@ internal class SideAppIndexView(
     private fun trackApp(point: ScreenTouch) {
         checkDragEdge(point)
         trackedAppPoint = point
-        rows.highlight(appPositionAt(point.x, point.y))
+        highlightAppAt(point)
         if (list.isLayoutRequested && pendingHighlight == null) {
             pendingHighlight = list.doOnPreDraw {
                 pendingHighlight = null
-                trackedAppPoint?.let { rows.highlight(appPositionAt(it.x, it.y)) }
+                trackedAppPoint?.let(::highlightAppAt)
             }
         }
         updateEdgeScroll(point)
+    }
+
+    private fun highlightAppAt(point: ScreenTouch) {
+        val position = appPositionAt(point.x, point.y)
+        if (position == rows.highlighted) return
+        rows.highlight(position)
+        val app = rows.apps.getOrNull(position)
+        if (app != null) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        armHold(app)
+    }
+
+    private fun armHold(app: APPModel?) {
+        if (heldApp === app) return
+        removeCallbacks(confirmHold)
+        heldApp = app
+        holdConfirmed = false
+        if (app != null) postDelayed(confirmHold, ViewConfiguration.getLongPressTimeout().toLong())
     }
 
     private fun trackIndex(y: Float) {
@@ -425,11 +492,13 @@ internal class SideAppIndexView(
 
     private fun finishTracking() {
         tracking = null
+        clearDirectHold()
         clearTrackedApp()
     }
 
     private fun clearTrackedApp() {
         edgePull.reset()
+        armHold(null)
         trackedAppPoint = null
         pendingHighlight?.removeListener()
         pendingHighlight = null
@@ -543,6 +612,7 @@ internal class SideAppIndexView(
         indexLabels[key]?.let { styleIndexLabel(it, true) }
         section.text = key.toString()
         section.visibility = VISIBLE
+        clearDirectHold()
         rows.highlight(RecyclerView.NO_POSITION)
         rows.apps = apps
         rows.notifyDataSetChanged()
@@ -594,7 +664,7 @@ internal class SideAppIndexView(
             row.addView(label, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
             val holder = AppRow(row, icon, label)
             row.setOnClickListener {
-                apps.getOrNull(holder.bindingAdapterPosition)?.let(onOpen)
+                apps.getOrNull(holder.bindingAdapterPosition)?.let { onOpen(it, false) }
             }
             return holder
         }

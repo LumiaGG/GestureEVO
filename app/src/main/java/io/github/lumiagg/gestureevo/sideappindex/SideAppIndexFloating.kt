@@ -40,7 +40,7 @@ internal class SideAppIndexFloating(private val service: GestureService) :
         val scope = CoroutineScope(service.coroutineContext + job)
         val view = SideAppIndexView(
             service, side == TriggerSide.LEFT, touch?.y ?: anchorY, scope,
-            onOpen = { openApp(it, side) },
+            onOpen = { app, freeform -> openApp(app, side, freeform) },
             onDismiss = { dismiss() },
         )
         panel = view
@@ -126,12 +126,13 @@ internal class SideAppIndexFloating(private val service: GestureService) :
                 .thenBy { it.userId })
             .groupBy { appIndexLetter(it.name, it.pinyinFK) }
 
-    private fun openApp(app: APPModel, side: String) {
+    private fun openApp(app: APPModel, side: String, freeform: Boolean) {
         dismiss {
             service.launch {
                 val link = uriBuilder(GestureActionType.OPEN_APP)
                     .appendQueryParameter("pkg", app.pkgName)
                     .appendQueryParameter("userId", app.userId.toString())
+                    .appendQueryParameter("freeform", freeform.toString())
                     .build()
                 ActionProxy(service, link.toString()).execute(side = side)
             }
