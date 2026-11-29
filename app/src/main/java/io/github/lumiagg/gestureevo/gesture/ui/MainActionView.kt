@@ -7,7 +7,6 @@ import android.annotation.SuppressLint
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Rect
-import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
 import android.util.Log
 import android.view.LayoutInflater
@@ -20,7 +19,7 @@ import androidx.constraintlayout.utils.widget.ImageFilterView
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
-import androidx.core.graphics.toColorInt
+import io.github.lumiagg.gestureevo.utils.RadialOverlayBackground
 import androidx.core.view.doOnNextLayout
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
@@ -613,21 +612,11 @@ class MainActionView : ActionView {
     }
 
     fun updateBackgroundGradient() {
-        val gradientDrawable = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            gradientType = GradientDrawable.RADIAL_GRADIENT
-            colors = intArrayOf(
-                wheelBackgroundColor,
-                "#00000000".toColorInt()  // Fully transparent (edge)
-            )
-            gradientRadius = max(width, height).toFloat()
-            setGradientCenter(
-                this@MainActionView.state.centerX.toFloat() / width,
-                this@MainActionView.state.centerY.toFloat() / height
-            )
+        val center = state
+        background = RadialOverlayBackground().apply {
+            setTintColor(wheelBackgroundColor)
+            position(width, height, center.centerX.toFloat(), center.centerY.toFloat())
         }
-
-        background = gradientDrawable
     }
 
     private suspend fun resolveWheelBackgroundColor(): Int = withContext(Dispatchers.IO) {

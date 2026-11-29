@@ -3,7 +3,6 @@ package io.github.lumiagg.gestureevo.sideappindex
 import android.os.Build
 import android.view.MotionEvent
 import android.view.WindowManager
-import androidx.annotation.RequiresApi
 import androidx.core.view.doOnPreDraw
 import io.github.lumiagg.gestureevo.db.APPModel
 import io.github.lumiagg.gestureevo.db.getAPPDao
@@ -12,7 +11,6 @@ import io.github.lumiagg.gestureevo.gesture.GestureService
 import io.github.lumiagg.gestureevo.gesture.TriggerSide
 import io.github.lumiagg.gestureevo.gesture.config.GestureActionType
 import io.github.lumiagg.gestureevo.utils.ActionProxy
-import io.github.lumiagg.gestureevo.utils.OverlaySurfaceBlur
 import io.github.lumiagg.gestureevo.utils.Rom
 import io.github.lumiagg.gestureevo.utils.ScreenTouch
 import io.github.lumiagg.gestureevo.utils.ioResult
@@ -28,7 +26,7 @@ import kotlinx.coroutines.launch
 internal class SideAppIndexFloating(private val service: GestureService) :
     BaseFloatingWindow(service, service, "SideAppIndex") {
     private var panel: SideAppIndexView? = null
-    private var exitingPanel: SideAppIndexView? = null
+    private val exit = SideAppIndexExit<SideAppIndexView>()
     private var sessionJob: Job? = null
     private val originOs = Rom.isOriginOS()
     private var backgroundBlurRadius = 0
@@ -102,17 +100,7 @@ internal class SideAppIndexFloating(private val service: GestureService) :
     private fun updateBackgroundBlurRadius(view: SideAppIndexView, params: WindowManager.LayoutParams, radius: Int) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || backgroundBlurRadius == radius) return
         backgroundBlurRadius = radius
-        val useSurfaceBlur = originOs && OverlaySurfaceBlur.apply(view, radius)
-        applyWindowBlur(view, params, if (useSurfaceBlur) 0 else radius)
-    }
-
-    @RequiresApi(Build.VERSION_CODES.S)
-    private fun applyWindowBlur(view: SideAppIndexView, params: WindowManager.LayoutParams, radius: Int) {
-        if (params.blurBehindRadius == radius) return
-        val flag = WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-        params.flags = if (radius > 0) params.flags or flag else params.flags and flag.inv()
-        params.blurBehindRadius = radius
-        updateViewLayoutSafely(view, params)
+        applyOverlayBlur(view, params, radius, originOs, fallbackToWindow = true)
     }
 
     private suspend fun loadAppsBySection(): Map<Char, List<APPModel>> =
@@ -148,24 +136,23 @@ internal class SideAppIndexFloating(private val service: GestureService) :
     }
 
     fun hide() {
-        exitingPanel?.finishExit()
+        exit.cancel()?.let { detachViewSafely(it) }
         takeActivePanel()?.let { detachViewSafely(it) }
         backgroundBlurRadius = 0
     }
 
     private fun dismiss(onClosed: () -> Unit = {}) {
         val view = takeActivePanel() ?: return
-        exitingPanel = view
+        exit.begin(view, onClosed)
         val params = view.layoutParams as? WindowManager.LayoutParams
         val startRadius = backgroundBlurRadius
         view.playExit(onProgress = { remaining ->
             if (params != null) updateBackgroundBlurRadius(view, params, (startRadius * remaining).toInt())
-        }) {
-            if (exitingPanel !== view) return@playExit
-            exitingPanel = null
+        }) { finished ->
+            val complete = exit.complete(view) ?: return@playExit
             backgroundBlurRadius = 0
             detachViewSafely(view)
-            onClosed()
+            if (finished) complete()
         }
     }
 

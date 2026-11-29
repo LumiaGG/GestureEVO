@@ -45,9 +45,10 @@ import io.github.lumiagg.gestureevo.settings.AppearanceSettingsActivity.Companio
 import io.github.lumiagg.gestureevo.settings.GestureAddActionActivity
 import io.github.lumiagg.gestureevo.utils.ScreenTouch
 import io.github.lumiagg.gestureevo.sideappindex.sideAppIndexOpensImmediately
+import io.github.lumiagg.gestureevo.sideappindex.opensSideAppIndex
 import io.github.lumiagg.gestureevo.utils.ActionProxy
+import io.github.lumiagg.gestureevo.utils.actionStore
 import io.github.lumiagg.gestureevo.utils.GestureActionLink
-import io.github.lumiagg.gestureevo.utils.OverlaySurfaceBlur
 import io.github.lumiagg.gestureevo.utils.RecentAppsRecorder
 import io.github.lumiagg.gestureevo.utils.Rom
 import io.github.lumiagg.gestureevo.utils.ScreenUtil
@@ -60,6 +61,7 @@ import io.github.lumiagg.gestureevo.utils.toGestureActionType
 import io.github.lumiagg.gestureevo.utils.dp2px
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -167,24 +169,7 @@ internal class GestureMainFloating(
     private fun applyWheelBlurRadius(radius: Int) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         backgroundBlurRadius = radius
-        if (originOsSurfaceBlur) {
-            OverlaySurfaceBlur.apply(actionView, radius)
-        } else {
-            applyBlurBehind(radius)
-        }
-    }
-
-    private fun applyBlurBehind(radius: Int) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-        val blurFlag = WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-        layoutParams.blurBehindRadius = radius
-        layoutParams.flags = if (radius > 0) {
-            layoutParams.flags or blurFlag
-        } else {
-            layoutParams.flags and blurFlag.inv()
-        }
-        if (!actionView.isAttachedToWindow) return
-        runCatching { windowManager.updateViewLayout(actionView, layoutParams) }
+        applyOverlayBlur(actionView, layoutParams, radius, originOsSurfaceBlur)
     }
 
     private fun keepBackgroundBlurForSearchHandoff() {
@@ -201,7 +186,6 @@ internal class GestureMainFloating(
     }
 
     private fun initActionView() {
-        actionView.capturesNativeWheelTouch = sideAppIndexHandoff != null
         actionView.backgroundBlurCallback = { isShow -> playBackgroundBlurAnim(isShow) }
         actionView.onHideRequestedCallback = {
             Log.d(
@@ -529,6 +513,8 @@ internal class GestureMainFloating(
             ensureAttached()
         }
         reloadItemData(tag, force = false)
+        val canHandoff = sideAppIndexHandoff != null && hasSideAppIndexAction()
+        withContext(Dispatchers.Main) { actionView.capturesNativeWheelTouch = canHandoff }
         updateRecentAppsIcon()
         val showAnim = context.settingsStore.readKey(KEY_MAIN_SHOW_ANIM, true)
         val showHintIcon = context.settingsStore.readKey(KEY_SELECTED_HINT_ICON, true)
@@ -544,6 +530,20 @@ internal class GestureMainFloating(
         actionView.show(showAnim = showAnim, gestureType = gestureType) {
             actionView.relayoutSelectedIcon(selectedIconY, enable = showHintIcon)
             relayout(showHintIcon)
+        }
+    }
+
+    private suspend fun hasSideAppIndexAction(): Boolean {
+        val items = withContext(Dispatchers.Main) { actionView.modelList.map { it.model } }
+        if (items.any(GestureActionItem::opensSideAppIndex)) return true
+        val tags = items.mapNotNull { it.subActionListTag }.distinct()
+        if (tags.isEmpty()) return false
+        return withContext(Dispatchers.IO) {
+            val preferences = context.actionStore.data.first()
+            tags.any { tag ->
+                GestureActionDataManager.readActionItemList(preferences, tag)
+                    ?.any(GestureActionItem::opensSideAppIndex) == true
+            }
         }
     }
 
