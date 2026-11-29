@@ -16,11 +16,13 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.github.lumiagg.gestureevo.R
 import io.github.lumiagg.gestureevo.databinding.ActivitySettingsBinding
 import io.github.lumiagg.gestureevo.gesture.GestureService
@@ -30,11 +32,15 @@ import io.github.lumiagg.gestureevo.gesture.config.GestureActionDataManager
 import io.github.lumiagg.gestureevo.settings.ui.showAboutBottomSheet
 import io.github.lumiagg.gestureevo.utils.DynamicColorUtils
 import io.github.lumiagg.gestureevo.utils.PreferenceDataStoreAdapter
+import io.github.lumiagg.gestureevo.utils.Rom
+import io.github.lumiagg.gestureevo.utils.fullscreenOverlayCompatibilityKey
+import io.github.lumiagg.gestureevo.utils.fullscreenOverlayCompatibilityNoticeKey
 import io.github.lumiagg.gestureevo.utils.readKey
 import io.github.lumiagg.gestureevo.utils.saveKey
 import io.github.lumiagg.gestureevo.utils.settingsStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
@@ -60,6 +66,39 @@ class SettingsActivity : AppCompatActivity() {
             openSettingsSearch()
         }
 
+        showFullscreenOverlayCompatibilityNotice()
+    }
+
+    private fun showFullscreenOverlayCompatibilityNotice() {
+        if (!Rom.isOppoFamilyDevice()) return
+        lifecycleScope.launch {
+            val preferences = settingsStore.data.first()
+            if (preferences[fullscreenOverlayCompatibilityKey] != null ||
+                preferences[fullscreenOverlayCompatibilityNoticeKey] == true
+            ) return@launch
+
+            var showNotice = false
+            settingsStore.edit {
+                showNotice = it[fullscreenOverlayCompatibilityKey] == null &&
+                    it[fullscreenOverlayCompatibilityNoticeKey] != true
+                if (showNotice) it[fullscreenOverlayCompatibilityNoticeKey] = true
+            }
+            if (!showNotice || isFinishing) return@launch
+
+            MaterialAlertDialogBuilder(this@SettingsActivity)
+                .setTitle(R.string.fullscreen_overlay_compatibility_title)
+                .setMessage(R.string.fullscreen_overlay_compatibility_notice)
+                .setNegativeButton(R.string.fullscreen_overlay_compatibility_acknowledge, null)
+                .setPositiveButton(R.string.fullscreen_overlay_compatibility_open_settings) { _, _ ->
+                    startActivity(Intent(this@SettingsActivity, BackgroundStabilityActivity::class.java).apply {
+                        putExtra(
+                            SettingsSearchNavigator.EXTRA_TARGET_VIEW_ID,
+                            R.id.fullscreenOverlayCompatibilityCard
+                        )
+                    })
+                }
+                .show()
+        }
     }
 
     private fun setupSystemBars() {

@@ -10,7 +10,7 @@ import android.view.Gravity
 import android.util.Log
 import android.view.View
 import android.view.WindowManager
-import io.github.lumiagg.gestureevo.utils.Rom
+import io.github.lumiagg.gestureevo.utils.fullscreenOverlayCompatibilityEnabled
 import io.github.lumiagg.gestureevo.utils.postOnMain
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -37,7 +37,7 @@ abstract class BaseFloatingWindow(
         val isFullScreen =
             width == WindowManager.LayoutParams.MATCH_PARENT &&
                 height == WindowManager.LayoutParams.MATCH_PARENT
-        return if (isFullScreen && Rom.isOppoFamilyDevice()) {
+        return if (isFullScreen && fullscreenOverlayCompatibilityEnabled) {
             COLOROS_SAFE_FULLSCREEN_OVERLAY_ALPHA
         } else {
             1f
@@ -169,6 +169,11 @@ abstract class BaseFloatingWindow(
     private fun submitAttach(view: View, layoutParams: WindowManager.LayoutParams,
         request: WindowAttachmentRegistry.Request): Boolean {
         val accepted = attachments.submit(view, request, { view.isAttachedToWindow }) {
+            if (layoutParams.type == WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY &&
+                (layoutParams.alpha == 1f || layoutParams.alpha == COLOROS_SAFE_FULLSCREEN_OVERLAY_ALPHA)
+            ) {
+                layoutParams.alpha = resolveVisibleOverlayAlpha(layoutParams.width, layoutParams.height)
+            }
             windowManager.addView(view, layoutParams)
         }
         if (accepted) OverlayTouchRegions.attached(view)

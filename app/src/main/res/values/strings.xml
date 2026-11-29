@@ -1506,4 +1506,10 @@
     <string name="screen_content_radar_choose">轻点选择链接</string>
     <string name="screen_content_radar_choose_app">轻点选择打开应用</string>
     <string name="screen_content_radar_open">轻点打开链接</string>
+    <string name="fullscreen_overlay_compatibility_title">全屏悬浮窗兼容模式</string>
+    <string name="fullscreen_overlay_compatibility_summary">开启后，全屏悬浮窗会变得不那么透明。如果打开主轮盘或屏幕图文后，无障碍服务被系统关闭，可以尝试开启此选项。</string>
+    <string name="fullscreen_overlay_compatibility_notice">已为此设备开启全屏悬浮窗兼容模式，以减少使用全屏悬浮窗时无障碍服务被系统关闭的情况。你可以随时在「设置 → 后台稳定性」中关闭。</string>
+    <string name="fullscreen_overlay_compatibility_open_settings">前往设置</string>
+    <string name="fullscreen_overlay_compatibility_acknowledge">知道了</string>
+    <string name="fullscreen_overlay_compatibility_enable">启用兼容模式</string>
 </resources>

@@ -30,6 +30,28 @@
                     <io.github.lumiagg.gestureevo.settings.ui.SettingsNavRow android:id="@+id/autoStartButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" app:settingsRowTitle="@string/background_stability_autostart_action" />
                 </LinearLayout>
             </io.github.lumiagg.gestureevo.settings.ui.SettingsSectionCard>
+            <io.github.lumiagg.gestureevo.settings.ui.SettingsSectionCard
+                android:id="@+id/fullscreenOverlayCompatibilityCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="@dimen/settings_card_spacing"
+                app:settingsCardTitle="@string/fullscreen_overlay_compatibility_title"
+                app:settingsCardSummary="@string/fullscreen_overlay_compatibility_summary"
+                app:settingsCardExpanded="true">
+                <io.github.lumiagg.gestureevo.settings.ui.SettingsSwitchRow
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="12dp"
+                    android:layout_marginBottom="12dp"
+                    app:settingsRowTitle="@string/fullscreen_overlay_compatibility_enable">
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/fullscreenOverlayCompatibilitySwitch"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:enabled="false"
+                        android:saveEnabled="false" />
+                </io.github.lumiagg.gestureevo.settings.ui.SettingsSwitchRow>
+            </io.github.lumiagg.gestureevo.settings.ui.SettingsSectionCard>
             <io.github.lumiagg.gestureevo.settings.ui.SettingsSectionCard android:id="@+id/adbCommandCard" android:layout_width="match_parent" android:layout_height="wrap_content" app:settingsCardTitle="@string/background_stability_adb_title" app:settingsCardSummary="@string/background_stability_adb_description" app:settingsCardExpanded="true">
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="12dp" android:paddingTop="4dp" android:paddingBottom="12dp">
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/background_stability_adb_title" android:textSize="16sp" android:textStyle="bold" />

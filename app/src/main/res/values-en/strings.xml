@@ -1505,4 +1505,10 @@ Create a rule or import templates to get started</string>
     <string name="screen_content_radar_choose">Tap to choose a link</string>
     <string name="screen_content_radar_choose_app">Tap to choose an app</string>
     <string name="screen_content_radar_open">Tap to open link</string>
+    <string name="fullscreen_overlay_compatibility_title">Fullscreen overlay compatibility mode</string>
+    <string name="fullscreen_overlay_compatibility_summary">Fullscreen overlays appear less transparent when enabled. Try this option if the system turns off the accessibility service after you open the main wheel or Screen Content.</string>
+    <string name="fullscreen_overlay_compatibility_notice">Fullscreen overlay compatibility mode is on for this device to help keep the accessibility service running while you use fullscreen overlays. You can turn it off under Settings → Background Stability.</string>
+    <string name="fullscreen_overlay_compatibility_open_settings">Go to settings</string>
+    <string name="fullscreen_overlay_compatibility_acknowledge">Got it</string>
+    <string name="fullscreen_overlay_compatibility_enable">Enable compatibility mode</string>
 </resources>
