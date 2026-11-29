@@ -39,7 +39,6 @@ import io.github.lumiagg.gestureevo.db.APPModel
 import io.github.lumiagg.gestureevo.databinding.ItemSideAppIndexAppBinding
 import io.github.lumiagg.gestureevo.utils.DynamicColorUtils
 import io.github.lumiagg.gestureevo.utils.GlassEffectUtils
-import io.github.lumiagg.gestureevo.utils.RadialOverlayBackground
 import io.github.lumiagg.gestureevo.utils.ScreenTouch
 import io.github.lumiagg.gestureevo.utils.dp2px
 import io.github.lumiagg.gestureevo.utils.icon.bindAppIcon
@@ -59,9 +58,10 @@ internal class SideAppIndexView(
         isClickable = true
         rippleColor = ColorStateList.valueOf(Color.TRANSPARENT)
         useCompatPadding = false
+        preventCornerOverlap = false
     }
     private var appearance = SideAppIndexAppearance()
-    private val backdrop = RadialOverlayBackground().apply { alpha = 0 }
+    private val backdrop = GradientDrawable().apply { alpha = 0 }
     private var transition: AnimatorSet? = null
     private var closing = false
     private val edgeOffset = (if (left) -14 else 14).dp2px
@@ -69,7 +69,7 @@ internal class SideAppIndexView(
     val backgroundBlurEnabled: Boolean get() = appearance.backgroundBlur
     private val cardLayout = LayoutParams(224.dp2px.toInt(), LayoutParams.MATCH_PARENT,
         (if (left) Gravity.LEFT else Gravity.RIGHT) or Gravity.TOP)
-    private val railBackground = GradientDrawable().apply { cornerRadius = 18.dp2px }
+    private val railBackground = GradientDrawable().apply { cornerRadius = 16.dp2px }
     private val panel = LinearLayout(context)
     private val index = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -77,7 +77,7 @@ internal class SideAppIndexView(
         background = railBackground
     }
     private val section = TextView(context).apply {
-        textSize = 20f
+        setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleMedium)
         gravity = Gravity.CENTER
         minWidth = 34.dp2px.toInt()
         visibility = GONE
@@ -185,6 +185,7 @@ internal class SideAppIndexView(
                 TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 7, 12, 1, TypedValue.COMPLEX_UNIT_SP)
                 setOnClickListener { selectSection(key) }
                 updateIndexLabel(key, this)
+                styleIndexLabel(this, false)
             }
             indexLabels[key] = label
             index.addView(label, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
@@ -251,14 +252,12 @@ internal class SideAppIndexView(
             blurRegion = GlassEffectUtils.usesCardRegionBlur(appearance.backgroundBlur, appearance.cardBlur),
             backgroundBlurEnabled = appearance.backgroundBlur,
             overlayOnContent = true,
-            glassAlpha = 0.86f,
         )
-        GlassEffectUtils.applyGlassEdge(card, alpha = 48)
-        if (!appearance.cardBlur) card.cardElevation = 6.dp2px
-        backdrop.setTintColor(appearance.resolveBackgroundColor(DynamicColorUtils.surfaceContainerHighestColor))
-        railBackground.setColor(DynamicColorUtils.surfaceContainerColor)
+        GlassEffectUtils.applyFixedGlassChrome(card)
+        backdrop.setColor(appearance.resolveBackgroundColor(DynamicColorUtils.surfaceContainerHighestColor))
+        railBackground.setColor(DynamicColorUtils.surfaceContainerHighestColor)
         styleIndexLabel(section, true)
-        status.setTextColor(DynamicColorUtils.onSurfaceColor)
+        status.setTextColor(DynamicColorUtils.onSurfaceVariantColor)
         indexLabels.forEach { (key, label) -> styleIndexLabel(label, key == letter) }
         for (index in 0 until list.childCount) {
             val row = list.getChildViewHolder(list.getChildAt(index)) as? AppRow ?: continue
@@ -295,15 +294,6 @@ internal class SideAppIndexView(
         transition = null
         finishTracking()
         super.onDetachedFromWindow()
-    }
-
-    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        super.onLayout(changed, left, top, right, bottom)
-        backdrop.position(
-            width, height,
-            (card.left + card.right) / 2f,
-            (card.top + card.bottom) / 2f,
-        )
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -684,7 +674,9 @@ internal class SideAppIndexView(
     }
 
     private fun styleIndexLabel(label: TextView, selected: Boolean) {
-        label.setTextColor(rowTextColor(selected))
+        label.setTextColor(
+            if (selected) DynamicColorUtils.onSecondaryContainerColor else DynamicColorUtils.onSurfaceVariantColor
+        )
         paintRow(label, selected)
     }
 
