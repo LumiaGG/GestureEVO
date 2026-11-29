@@ -483,8 +483,6 @@
 
     <!-- Inspire Settings Strings -->
     <string name="inspire_settings_title">功能设置</string>
-    <string name="inspire_settings_accessibility_title">无障碍设置</string>
-    <string name="inspire_settings_accessibility_description">按应用设置无障碍使用限制</string>
     <string name="accessibility_blacklist_title">无障碍黑名单</string>
     <string name="accessibility_blacklist_summary">在名单内的应用中，EVO 不会模拟点击、滑动、自动输入或读取无障碍页面内容，长按拖放也不可用。截图和截图文字识别仍可使用。</string>
     <plurals name="accessibility_blacklist_count">
@@ -576,7 +574,6 @@
     <string name="inspire_settings_pointer_touch_area_offset_dp">%1$d dp</string>
     <string name="inspire_settings_pointer_drag_mode">悬停指针后进入框选模式</string>
     <string name="inspire_settings_pointer_drag_mode_desc">进入框选模式后直接释放可以选择当前界面元素\n拖动后可以截取屏幕</string>
-    <string name="inspire_settings_pin_pool_settings_title">Pin池设置</string>
     <string name="inspire_settings_pin_pool_settings_description">配置 Pin 池的显示方式与本地规则提取</string>
     <string name="inspire_settings_pin_pool_mode_title">Pin池显示模式</string>
     <string name="inspire_settings_pin_pool_mode_desc">选择 Pin 池打开时以全屏、左侧边栏、右侧边栏，或跟随触发区显示</string>
@@ -601,7 +598,6 @@
     <string name="pin_drag_send_repin">Pin</string>
     <string name="pin_drag_send_failed">无法开始拖拽发送</string>
     <string name="pin_pool_screen_content_empty">暂无自动保存的图片</string>
-    <string name="inspire_settings_notification_settings_title">通知图标设置</string>
     <string name="inspire_settings_notification_settings_description">管理通知图标、白名单和显示时长</string>
     <string name="inspire_settings_notification_icon">在右下角显示通知图标</string>
     <string name="inspire_settings_notification_desc">设置监听通知的权限或者管理其黑白名单</string>
@@ -617,8 +613,6 @@
     <string name="inspire_settings_notification_display_time_seconds">%1$d 秒</string>
     <string name="inspire_settings_notification_permission">检查权限</string>
     <string name="inspire_settings_notification_permission_summary">前往系统通知监听权限页面进行检查或授权</string>
-    <string name="inspire_settings_keyboard_settings_title">键盘设置</string>
-    <string name="inspire_settings_keyboard_settings_description">选择键盘布局并调整输入相关选项</string>
     <string name="inspire_settings_keyboard_type_title">键盘类型</string>
     <string name="inspire_settings_keyboard_type_desc">选择键盘布局</string>
     <string name="inspire_settings_keyboard_type_double_key">双键</string>

@@ -28,8 +28,9 @@ open class SettingsNavRow @JvmOverloads constructor(
 
     private val valueSlotIndex: Int
     private val swatchView: View?
-    private val chevronView: ImageView
-    private val titleView: TextView
+    internal val chevronView: ImageView
+    internal val titleView: TextView
+    internal val summaryView: TextView
     private var building = true
 
     init {
@@ -63,9 +64,10 @@ open class SettingsNavRow @JvmOverloads constructor(
         }
         titleView = labelView(title, isTitle = true)
         textColumn.addView(titleView)
-        textColumn.addView(labelView(summary, isTitle = false).apply {
+        summaryView = labelView(summary, isTitle = false).apply {
             isGone = summary.isBlank()
-        })
+        }
+        textColumn.addView(summaryView)
         addView(textColumn)
 
         swatchView = if (showSwatch) {

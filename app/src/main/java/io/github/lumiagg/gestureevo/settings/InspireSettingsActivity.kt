@@ -121,6 +121,10 @@ class InspireSettingsActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         setupToolbar()
+        if (showFeatureSettingsPage(binding)) {
+            setupFeatureDirectory()
+            return
+        }
         bindLinkRadarSwitch(binding.pointerLinkRadarSwitch)
 
         lifecycleScope.launch {
@@ -130,7 +134,47 @@ class InspireSettingsActivity : AppCompatActivity() {
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch { PressInputStatus.message.collect { binding.globalPressStatusText.setText(it) } }
+                if (binding.globalPressCard.visibility == View.VISIBLE) {
+                    PressInputStatus.message.collect { binding.globalPressStatusText.setText(it) }
+                }
+            }
+        }
+    }
+
+    private fun setupFeatureDirectory() {
+        binding.accessibilityBlacklistRow.setOnClickListener {
+            BlackListSelectAPPBottomSheet(
+                this,
+                lifecycleScope,
+                object : SelectAPPCallBack {},
+                blackListFlag = APPModel.FLAG_ACCESSIBILITY_DISABLED,
+            ).show()
+        }
+
+        lifecycleScope.launch {
+            initializeInlineSettings()
+            setupInlineSettingsListeners()
+            val types = listOf(KeyboardType.DOUBLE_KEY, KeyboardType.T9)
+            val current = KeyboardType.valueOfSafe(
+                settingsStore.readKey(KEY_KEYBOARD_TYPE, KeyboardType.DOUBLE_KEY.name)
+            )
+            binding.keyboardTypeRow.apply {
+                setOptions(listOf(
+                    getString(R.string.inspire_settings_keyboard_type_double_key),
+                    getString(R.string.inspire_settings_keyboard_type_t9),
+                ))
+                setSelection(if (current == KeyboardType.T9) 1 else 0)
+                setOnChoiceListener { index ->
+                    lifecycleScope.launch {
+                        settingsStore.saveKey(KEY_KEYBOARD_TYPE, types[index].name)
+                        produceKeyboardEvent(KeyboardEvent(show = true, reloadKeyboard = true))
+                    }
+                }
+            }
+            SettingsSearchNavigator.focusAnchorIfNeeded(binding.root, intent)
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
                     getAPPDao().observeAppCountWithFlags(
                         APPModel.FLAG_LAUNCHER or APPModel.FLAG_SIDE_APP_INDEX_DISABLED,
@@ -159,8 +203,6 @@ class InspireSettingsActivity : AppCompatActivity() {
     }
 
     private suspend fun initializeViews() {
-        binding.sideAppIndexReverseLettersSwitch.isChecked =
-            settingsStore.readKey(KEY_SIDE_APP_INDEX_REVERSE_LETTERS, false)
         io.github.lumiagg.gestureevo.drop.DropPreferences.ensureGlobalPressWhitelist(this)
         // Initialize OCR-priority switch state
         val ocrPriority = settingsStore.readKey(KEY_OCR_PRIORITY, true)
@@ -213,16 +255,6 @@ class InspireSettingsActivity : AppCompatActivity() {
             settingsStore.readKey(KEY_EXTERNAL_DROP_SIDEBAR_FILL_PRIORITY, EXTERNAL_DROP_FILL_HEIGHT)
         )
 
-        // Notification icon
-        binding.notificationIconSwitch.isChecked =
-            settingsStore.readKey(KEY_SHOW_NOTIFICATION_ICON, false)
-        updateNotificationDisplayTimeText(
-            settingsStore.readKey(
-                KEY_NOTIFICATION_IMAGE_DISPLAY_SECONDS,
-                DEFAULT_NOTIFICATION_IMAGE_DISPLAY_SECONDS
-            )
-        )
-
         binding.screenContentLinkRadarSwitch.isChecked = settingsStore.readKey(KEY_SCREEN_CONTENT_LINK_RADAR, false)
 
         // Pointer trail
@@ -241,6 +273,21 @@ class InspireSettingsActivity : AppCompatActivity() {
         binding.pointerHoverMenuSwitch.isChecked = settingsStore.readKey(KEY_POINTER_HOVER_MENU, false)
         binding.pointerTopEdgePanelsSwitch.isChecked = settingsStore.readKey(KEY_POINTER_TOP_EDGE_PANELS, false)
         updatePointerHoverMenuSetting(binding.pointerHoverMenuSwitch.isChecked)
+    }
+
+    private suspend fun initializeInlineSettings() {
+        // Notification icon
+        binding.notificationIconSwitch.isChecked =
+            settingsStore.readKey(KEY_SHOW_NOTIFICATION_ICON, false)
+        updateNotificationDisplayTimeText(
+            settingsStore.readKey(
+                KEY_NOTIFICATION_IMAGE_DISPLAY_SECONDS,
+                DEFAULT_NOTIFICATION_IMAGE_DISPLAY_SECONDS
+            )
+        )
+
+        binding.sideAppIndexReverseLettersSwitch.isChecked =
+            settingsStore.readKey(KEY_SIDE_APP_INDEX_REVERSE_LETTERS, false)
 
         val pinPoolDisplayMode =
             settingsStore.readKey(KEY_PIN_POOL_DISPLAY_MODE, PIN_POOL_DISPLAY_MODE_RIGHT_SIDEBAR)
@@ -262,10 +309,6 @@ class InspireSettingsActivity : AppCompatActivity() {
         updatePinPoolAutoDeleteText(
             settingsStore.readKey(KEY_PIN_POOL_AUTO_DELETE_DAYS, 0)
         )
-
-        // Initialize keyboard type selection state
-        val keyboardType = settingsStore.readKey(KEY_KEYBOARD_TYPE, KeyboardType.DOUBLE_KEY.name)
-        updateKeyboardTypeText(KeyboardType.valueOfSafe(keyboardType))
 
         // Translation app
         val translationApp = settingsStore.readKey(KEY_TRANSLATION_APP, "")
@@ -307,22 +350,10 @@ class InspireSettingsActivity : AppCompatActivity() {
     }
 
     private fun setupListeners() {
-        binding.sideAppIndexBlacklistRow.setOnClickListener {
-            BlackListSelectAPPBottomSheet(
-                this,
-                lifecycleScope,
-                object : SelectAPPCallBack {},
-                blackListFlag = APPModel.FLAG_SIDE_APP_INDEX_DISABLED,
-            ).show()
-        }
-        binding.sideAppIndexReverseLettersSwitch.setOnCheckedChangeListener { _, enabled ->
-            lifecycleScope.launch { settingsStore.saveKey(KEY_SIDE_APP_INDEX_REVERSE_LETTERS, enabled) }
-        }
         // OCR-priority switch listener
         binding.ocrPrioritySwitch.setOnCheckedChangeListener { _, isChecked ->
             lifecycleScope.launch {
                 settingsStore.saveKey(KEY_OCR_PRIORITY, isChecked)
-                updateOcrPriorityState(isChecked)
             }
         }
 
@@ -458,28 +489,56 @@ class InspireSettingsActivity : AppCompatActivity() {
             showExternalDropSidebarFillPriorityDialog()
         }
 
-        binding.keyboardTypeRow.setOnClickListener {
-            showKeyboardTypeDialog()
+        // Pointer
+        binding.pointerTrailSwitch.setOnCheckedChangeListener { _, isChecked ->
+            lifecycleScope.launch {
+                settingsStore.saveKey(KEY_SHOW_POINTER_TRAIL, isChecked)
+            }
         }
 
+        binding.pointerTouchAreaSwitch.setOnCheckedChangeListener { _, isChecked ->
+            lifecycleScope.launch {
+                settingsStore.saveKey(KEY_ALWAYS_SHOW_POINTER_TOUCH_AREA, isChecked)
+            }
+        }
+
+        binding.pointerTouchAreaOffsetRow.setOnClickListener {
+            showPointerTouchAreaOffsetBottomSheet()
+        }
+
+        binding.pointerDragModeSwitch.setOnCheckedChangeListener { _, isChecked ->
+            updatePointerDragDoubleCheckVisibility(isChecked)
+            lifecycleScope.launch {
+                settingsStore.saveKey(KEY_ENABLE_POINTER_DRAG_MODE, isChecked)
+            }
+        }
+
+        binding.pointerDragDoubleCheckSwitch.setOnCheckedChangeListener { _, isChecked ->
+            lifecycleScope.launch { settingsStore.saveKey(KEY_POINTER_DRAG_DOUBLE_CHECK, isChecked) }
+        }
+
+        binding.screenContentLinkRadarSwitch.setOnCheckedChangeListener { _, isChecked ->
+            lifecycleScope.launch { settingsStore.saveKey(KEY_SCREEN_CONTENT_LINK_RADAR, isChecked) }
+        }
+
+        binding.pointerHoverMenuSwitch.setOnCheckedChangeListener { _, isChecked ->
+            updatePointerHoverMenuSetting(isChecked)
+            lifecycleScope.launch { settingsStore.saveKey(KEY_POINTER_HOVER_MENU, isChecked) }
+        }
+
+        binding.pointerTopEdgePanelsSwitch.setOnCheckedChangeListener { _, isChecked ->
+            lifecycleScope.launch { settingsStore.saveKey(KEY_POINTER_TOP_EDGE_PANELS, isChecked) }
+        }
+    }
+
+    private fun setupInlineSettingsListeners() {
         // Notification app whitelist button click listener
         binding.notificationListenerWhiteListButton.setOnClickListener {
             BlackListSelectAPPBottomSheet(
                 this,
                 lifecycleScope,
-                object : SelectAPPCallBack {
-                    override fun selectCompleted(model: APPModel) {}
-                },
-                blackListFlag = APPModel.FLAG_NOTIFICATION_APPS_ENABLE
-            ).show()
-        }
-
-        binding.accessibilityBlacklistRow.setOnClickListener {
-            BlackListSelectAPPBottomSheet(
-                this,
-                lifecycleScope,
                 object : SelectAPPCallBack {},
-                blackListFlag = APPModel.FLAG_ACCESSIBILITY_DISABLED,
+                blackListFlag = APPModel.FLAG_NOTIFICATION_APPS_ENABLE
             ).show()
         }
 
@@ -488,9 +547,7 @@ class InspireSettingsActivity : AppCompatActivity() {
             BlackListSelectAPPBottomSheet(
                 this,
                 lifecycleScope,
-                object : SelectAPPCallBack {
-                    override fun selectCompleted(model: APPModel) {}
-                },
+                object : SelectAPPCallBack {},
                 blackListFlag = APPModel.FLAG_NOTIFICATION_ICON_DISABLE,
             ).show()
         }
@@ -509,6 +566,18 @@ class InspireSettingsActivity : AppCompatActivity() {
             lifecycleScope.launch {
                 settingsStore.saveKey(KEY_SHOW_NOTIFICATION_ICON, isChecked)
             }
+        }
+
+        binding.sideAppIndexBlacklistRow.setOnClickListener {
+            BlackListSelectAPPBottomSheet(
+                this,
+                lifecycleScope,
+                object : SelectAPPCallBack {},
+                blackListFlag = APPModel.FLAG_SIDE_APP_INDEX_DISABLED,
+            ).show()
+        }
+        binding.sideAppIndexReverseLettersSwitch.setOnCheckedChangeListener { _, enabled ->
+            lifecycleScope.launch { settingsStore.saveKey(KEY_SIDE_APP_INDEX_REVERSE_LETTERS, enabled) }
         }
 
         // Translation app selection
@@ -554,47 +623,6 @@ class InspireSettingsActivity : AppCompatActivity() {
             selectEvoSearch()
         }
 
-        // Pointer
-        binding.pointerTrailSwitch.setOnCheckedChangeListener { _, isChecked ->
-            lifecycleScope.launch {
-                settingsStore.saveKey(KEY_SHOW_POINTER_TRAIL, isChecked)
-            }
-        }
-
-        binding.pointerTouchAreaSwitch.setOnCheckedChangeListener { _, isChecked ->
-            lifecycleScope.launch {
-                settingsStore.saveKey(KEY_ALWAYS_SHOW_POINTER_TOUCH_AREA, isChecked)
-            }
-        }
-
-        binding.pointerTouchAreaOffsetRow.setOnClickListener {
-            showPointerTouchAreaOffsetBottomSheet()
-        }
-
-        binding.pointerDragModeSwitch.setOnCheckedChangeListener { _, isChecked ->
-            updatePointerDragDoubleCheckVisibility(isChecked)
-            lifecycleScope.launch {
-                settingsStore.saveKey(KEY_ENABLE_POINTER_DRAG_MODE, isChecked)
-            }
-        }
-
-        binding.pointerDragDoubleCheckSwitch.setOnCheckedChangeListener { _, isChecked ->
-            lifecycleScope.launch { settingsStore.saveKey(KEY_POINTER_DRAG_DOUBLE_CHECK, isChecked) }
-        }
-
-        binding.screenContentLinkRadarSwitch.setOnCheckedChangeListener { _, isChecked ->
-            lifecycleScope.launch { settingsStore.saveKey(KEY_SCREEN_CONTENT_LINK_RADAR, isChecked) }
-        }
-
-        binding.pointerHoverMenuSwitch.setOnCheckedChangeListener { _, isChecked ->
-            updatePointerHoverMenuSetting(isChecked)
-            lifecycleScope.launch { settingsStore.saveKey(KEY_POINTER_HOVER_MENU, isChecked) }
-        }
-
-        binding.pointerTopEdgePanelsSwitch.setOnCheckedChangeListener { _, isChecked ->
-            lifecycleScope.launch { settingsStore.saveKey(KEY_POINTER_TOP_EDGE_PANELS, isChecked) }
-        }
-
         binding.pinPoolModeRow.setOnClickListener {
             showPinPoolModeDialog()
         }
@@ -621,11 +649,6 @@ class InspireSettingsActivity : AppCompatActivity() {
                 settingsStore.saveKey(KEY_PIN_POOL_AUTO_COPY_IMAGE_TO_CLIPBOARD, isChecked)
             }
         }
-    }
-
-    private fun updateOcrPriorityState(enabled: Boolean) {
-        // Additional logic when OCR-priority state changes
-        // Such as updating UI state or triggering related functions
     }
 
     private fun clearSingleAppSelection(textView: TextView, key: String, clearButton: View) {
@@ -917,14 +940,6 @@ class InspireSettingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun updateKeyboardTypeText(type: KeyboardType) {
-        binding.selectedKeyboardTypeText.text = when (type) {
-            KeyboardType.T9 -> getString(R.string.inspire_settings_keyboard_type_t9)
-            KeyboardType.DOUBLE_KEY, KeyboardType.FULL_KEY ->
-                getString(R.string.inspire_settings_keyboard_type_double_key)
-        }
-    }
-
     private fun updatePinPoolModeText(value: String) {
         binding.selectedPinPoolModeText.text = when (value) {
             PIN_POOL_DISPLAY_MODE_FULLSCREEN -> getString(R.string.inspire_settings_pin_pool_mode_fullscreen)
@@ -986,31 +1001,6 @@ class InspireSettingsActivity : AppCompatActivity() {
                     lifecycleScope.launch {
                         settingsStore.saveKey(KEY_DEFAULT_SHARE_BEHAVIOR, value)
                         updateDefaultShareBehaviorText(value)
-                    }
-                    dialog.dismiss()
-                }
-                .show()
-        }
-    }
-
-    private fun showKeyboardTypeDialog() {
-        val options = arrayOf(
-            getString(R.string.inspire_settings_keyboard_type_double_key),
-            getString(R.string.inspire_settings_keyboard_type_t9)
-        )
-        lifecycleScope.launch {
-            val current = KeyboardType.valueOfSafe(
-                settingsStore.readKey(KEY_KEYBOARD_TYPE, KeyboardType.DOUBLE_KEY.name)
-            )
-            val checkedItem = if (current == KeyboardType.T9) 1 else 0
-            MaterialAlertDialogBuilder(this@InspireSettingsActivity)
-                .setTitle(R.string.inspire_settings_keyboard_type_title)
-                .setSingleChoiceItems(options, checkedItem) { dialog, which ->
-                    val value = if (which == 1) KeyboardType.T9 else KeyboardType.DOUBLE_KEY
-                    lifecycleScope.launch {
-                        settingsStore.saveKey(KEY_KEYBOARD_TYPE, value.name)
-                        updateKeyboardTypeText(value)
-                        produceKeyboardEvent(KeyboardEvent(show = true, reloadKeyboard = true))
                     }
                     dialog.dismiss()
                 }

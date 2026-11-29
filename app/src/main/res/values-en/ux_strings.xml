@@ -6,7 +6,7 @@
     <string name="settings_group_maintenance">Data and maintenance</string>
     <string name="settings_service_summary">Manage the accessibility service used by gestures</string>
     <string name="settings_appearance_summary">Theme, colors and visual effects</string>
-    <string name="settings_tools_summary">Screen content, OCR, Pin and other tools</string>
+    <string name="settings_tools_summary">Screen content, drag and drop, link routing and other tools</string>
     <string name="settings_search_summary">Manage search engines and search behavior</string>
     <string name="settings_freeform_summary">Configure floating window launch and compatibility</string>
     <string name="settings_backup_summary">Local backup, restore and WebDAV</string>
@@ -21,4 +21,26 @@
     <string name="action_copy_short_compact">Copy to long press</string>
     <string name="action_copy_long_compact">Copy to short press</string>
     <string name="action_copy_result">Copied to %1$s. Save to apply.</string>
+    <string name="feature_group_screen">Screen capture and interaction</string>
+    <string name="feature_group_share">Sharing and links</string>
+    <string name="feature_group_apps">Apps and windows</string>
+    <string name="feature_group_panels">Quick panels</string>
+    <string name="feature_group_system">System and permissions</string>
+    <string name="feature_screen_content">Screen content</string>
+    <string name="feature_pointer">Pointer</string>
+    <string name="feature_share_drop">Sharing and drag and drop</string>
+    <string name="feature_global_press">Global long-press drag</string>
+    <string name="feature_pin_pool">Pin pool</string>
+    <string name="feature_notifications">Notification icons</string>
+    <string name="feature_shortcut_import">Import app shortcuts</string>
+    <string name="feature_recognition">Recognition and extraction</string>
+    <string name="feature_selection">Selection and navigation</string>
+    <string name="feature_image_search">Image retention and search</string>
+    <string name="feature_link_actions">Link radar</string>
+    <string name="feature_share_actions">Sharing behavior</string>
+    <string name="feature_drop_actions">Drag and drop behavior</string>
+    <string name="feature_drop_layout">Overlay layout</string>
+    <string name="feature_pointer_track">Trail and touch area</string>
+    <string name="feature_pointer_hover">Hover and selection</string>
+    <string name="feature_pointer_link_actions">Link radar and system panels</string>
 </resources>
