@@ -73,6 +73,7 @@ class DataBackActivity : AppCompatActivity() {
         private const val NOTIFICATION_ICON_BLACKLIST_FILE = "notification_icon_black.txt"
         private const val NOTIFICATION_LISTENER_WHITELIST_FILE = "notification_listener_white.txt"
         private const val ACCESSIBILITY_BLACKLIST_FILE = "accessibility_blacklist.txt"
+        private const val SIDE_APP_INDEX_BLACKLIST_FILE = "side_app_index_blacklist.txt"
     }
 
     private data class AppAliasEntry(
@@ -690,6 +691,9 @@ class DataBackActivity : AppCompatActivity() {
         writePackages(NOTIFICATION_ICON_BLACKLIST_FILE, states.notificationIconDisabled)
         writePackages(NOTIFICATION_LISTENER_WHITELIST_FILE, states.notificationEnabled)
         writePackages(ACCESSIBILITY_BLACKLIST_FILE, states.accessibilityDisabled.sorted())
+        writePackages(SIDE_APP_INDEX_BLACKLIST_FILE, states.sideAppIndexDisabled.map { (pkg, userId) ->
+            "$userId:$pkg"
+        }.sorted())
 
         val externalPermissionsFile = File(targetDir, EXTERNAL_ACTION_PERMISSIONS_FILE)
         val externalPermissionsJson =
@@ -713,6 +717,11 @@ class DataBackActivity : AppCompatActivity() {
             notificationIconDisabled = readPackages(NOTIFICATION_ICON_BLACKLIST_FILE),
             notificationEnabled = readPackages(NOTIFICATION_LISTENER_WHITELIST_FILE),
             accessibilityDisabled = readPackages(ACCESSIBILITY_BLACKLIST_FILE),
+            sideAppIndexDisabled = readPackages(SIDE_APP_INDEX_BLACKLIST_FILE).mapNotNull { entry ->
+                val userId = entry.substringBefore(':').toIntOrNull()
+                val pkg = entry.substringAfter(':', "")
+                if (userId == null || pkg.isBlank()) null else pkg to userId
+            }.toSet(),
         )
         val externalPermissionsFile = File(sourceDir, EXTERNAL_ACTION_PERMISSIONS_FILE)
         val externalPermissions =

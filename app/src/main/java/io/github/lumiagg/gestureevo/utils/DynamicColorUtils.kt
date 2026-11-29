@@ -73,6 +73,7 @@ object DynamicColorUtils {
         val primaryFixed: Int = 0,
         val onPrimaryContainer: Int = 0,
         val secondaryContainer: Int = 0,
+        val onSecondaryContainer: Int = 0,
         val inverseOnSurface: Int = 0,
         val surfaceContainer: Int = 0,
         val surfaceContainerHigh: Int = 0,
@@ -97,6 +98,7 @@ object DynamicColorUtils {
 
     val inverseOnSurfaceColor: Int get() = published.inverseOnSurface
     val secondaryContainerColor: Int get() = published.secondaryContainer
+    val onSecondaryContainerColor: Int get() = published.onSecondaryContainer
     val surfaceContainerHighestColor: Int get() = published.surfaceContainerHighest
     val onPrimaryContainerColor: Int get() = published.onPrimaryContainer
     val primaryFixedColor: Int get() = published.primaryFixed
@@ -243,6 +245,11 @@ object DynamicColorUtils {
                     MaterialR.attr.colorSecondaryContainer,
                     fallback.secondaryContainer
                 ),
+                onSecondaryContainer = MaterialColors.getColor(
+                    context,
+                    MaterialR.attr.colorOnSecondaryContainer,
+                    fallback.onSecondaryContainer
+                ),
                 inverseOnSurface = MaterialColors.getColor(
                     context,
                     MaterialR.attr.colorOnSurfaceInverse,
@@ -293,6 +300,7 @@ object DynamicColorUtils {
             primaryFixed = palette.primaryInverse,
             onPrimaryContainer = palette.onPrimaryContainer,
             secondaryContainer = palette.secondaryContainer,
+            onSecondaryContainer = palette.onSecondaryContainer,
             inverseOnSurface = palette.inverseOnSurface,
             surfaceContainer = palette.surfaceContainer,
             surfaceContainerHigh = palette.surfaceContainerHigh,

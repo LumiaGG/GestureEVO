@@ -17,7 +17,6 @@ import io.github.lumiagg.gestureevo.R
 import io.github.lumiagg.gestureevo.floating.BaseFloatingWindow
 import io.github.lumiagg.gestureevo.utils.DynamicColorUtils
 import io.github.lumiagg.gestureevo.utils.GlassEffectUtils
-import io.github.lumiagg.gestureevo.utils.OverlaySurfaceBlur
 import io.github.lumiagg.gestureevo.utils.Rom
 import io.github.lumiagg.gestureevo.utils.dp2px
 import io.github.lumiagg.gestureevo.utils.readKey
@@ -147,19 +146,7 @@ internal class DropOverlayAppearance(private val context: Context, scope: Corout
     private fun applyBackgroundBlurRadius(radius: Int) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         backgroundBlurRadius = radius
-        if (originOsSurfaceBlur) {
-            OverlaySurfaceBlur.apply(blurBackground, radius)
-            return
-        }
-        val blurFlag = WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-        blurParams.blurBehindRadius = radius
-        blurParams.flags = if (radius > 0) {
-            blurParams.flags or blurFlag
-        } else {
-            blurParams.flags and blurFlag.inv()
-        }
-        if (!blurBackground.isAttachedToWindow) return
-        updateViewLayoutSafely(blurBackground, blurParams)
+        applyOverlayBlur(blurBackground, blurParams, radius, originOsSurfaceBlur)
     }
 
     private fun clearBackgroundBlur() {

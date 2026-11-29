@@ -373,6 +373,45 @@
         </LinearLayout>
       </io.github.lumiagg.gestureevo.settings.ui.SettingsSectionCard>
       <io.github.lumiagg.gestureevo.settings.ui.SettingsSectionCard
+        android:id="@+id/sideAppIndexAppearanceCard"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/settings_card_spacing"
+        app:settingsCardTitle="@string/gesture_action_side_app_index"
+        app:settingsCardSummary="@string/side_app_index_appearance_description"
+        app:settingsCardExpanded="false">
+        <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="vertical"
+          android:paddingHorizontal="12dp"
+          android:paddingTop="4dp"
+          android:paddingBottom="12dp">
+          <io.github.lumiagg.gestureevo.settings.ui.SettingsSwitchRow
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            app:settingsRowTitle="@string/side_app_index_background_blur"
+            app:settingsRowSummary="@string/appearance_settings_background_blur_summary">
+            <com.google.android.material.materialswitch.MaterialSwitch
+              android:id="@+id/side_app_index_background_blur_switch"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content" />
+          </io.github.lumiagg.gestureevo.settings.ui.SettingsSwitchRow>
+          <io.github.lumiagg.gestureevo.settings.ui.SettingsSwitchRow
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            app:settingsRowTitle="@string/side_app_index_card_blur"
+            app:settingsRowSummary="@string/appearance_settings_card_background_blur_summary">
+            <com.google.android.material.materialswitch.MaterialSwitch
+              android:id="@+id/side_app_index_card_blur_switch"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content" />
+          </io.github.lumiagg.gestureevo.settings.ui.SettingsSwitchRow>
+        </LinearLayout>
+      </io.github.lumiagg.gestureevo.settings.ui.SettingsSectionCard>
+      <io.github.lumiagg.gestureevo.settings.ui.SettingsSectionCard
         android:id="@+id/pinPoolAppearanceCard"
         android:layout_width="match_parent"
         android:layout_marginTop="@dimen/settings_card_spacing"

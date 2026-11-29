@@ -23,6 +23,7 @@ import io.github.lumiagg.gestureevo.gesture.ui.GestureFluidAppearance
 import io.github.lumiagg.gestureevo.gesture.ui.GestureFluidConfig
 import io.github.lumiagg.gestureevo.settings.ui.SettingsSwitchRow
 import io.github.lumiagg.gestureevo.settings.ui.showColorPickerDialog
+import io.github.lumiagg.gestureevo.sideappindex.SideAppIndexAppearance
 import io.github.lumiagg.gestureevo.utils.DynamicColorUtils
 import io.github.lumiagg.gestureevo.utils.ToastHelper
 import io.github.lumiagg.gestureevo.utils.app.appDisplayName
@@ -119,6 +120,10 @@ class AppearanceSettingsActivity : AppCompatActivity() {
         binding.keyboardBackgroundBlurSwitch.isChecked = keyboardBackgroundBlurEnabled
         binding.keyboardCardBackgroundBlurSwitch.isChecked =
             settingsStore.readKey(KEY_KEYBOARD_CARD_BACKGROUND_BLUR, false)
+        binding.sideAppIndexBackgroundBlurSwitch.isChecked =
+            settingsStore.readKey(SideAppIndexAppearance.BACKGROUND_BLUR, false)
+        binding.sideAppIndexCardBlurSwitch.isChecked =
+            settingsStore.readKey(SideAppIndexAppearance.CARD_BLUR, false)
         val pinPoolBackgroundBlurEnabled = settingsStore.readKey(KEY_PIN_POOL_BACKGROUND_BLUR, false)
         binding.pinPoolBackgroundBlurSwitch.isChecked = pinPoolBackgroundBlurEnabled
         binding.pinPoolCardBackgroundBlurSwitch.isChecked =
@@ -213,6 +218,7 @@ class AppearanceSettingsActivity : AppCompatActivity() {
     }
 
     private fun setupListeners() {
+        setupSideAppIndexAppearanceListeners()
         binding.iconImageRoundPercentSlider.addOnChangeListener { _, value, _ ->
             binding.iconImageRoundPercentValue.text = getString(R.string.display_percent, (value * 100).toInt())
         }
@@ -473,6 +479,15 @@ class AppearanceSettingsActivity : AppCompatActivity() {
                 refreshColorSwatches()
             }
             true
+        }
+    }
+
+    private fun setupSideAppIndexAppearanceListeners() {
+        binding.sideAppIndexBackgroundBlurSwitch.setOnCheckedChangeListener { _, enabled ->
+            lifecycleScope.launch { settingsStore.saveKey(SideAppIndexAppearance.BACKGROUND_BLUR, enabled) }
+        }
+        binding.sideAppIndexCardBlurSwitch.setOnCheckedChangeListener { _, enabled ->
+            lifecycleScope.launch { settingsStore.saveKey(SideAppIndexAppearance.CARD_BLUR, enabled) }
         }
     }
 

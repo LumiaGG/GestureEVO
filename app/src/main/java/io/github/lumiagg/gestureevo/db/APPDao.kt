@@ -101,6 +101,20 @@ interface APPDao {
     @Query("SELECT DISTINCT pkgName FROM APPModel WHERE (state & :flag) = :flag ORDER BY pkgName")
     fun observeSelectedPackages(flag: Int): Flow<List<String>>
 
+    @Query("""
+        SELECT COUNT(*) FROM (
+            SELECT DISTINCT pkgName, userId FROM APPModel
+            WHERE isRemove = 0 AND TRIM(pkgName) != '' AND (state & :flags) = :flags
+        )
+    """)
+    fun observeAppCountWithFlags(flags: Int): Flow<Int>
+
+    @Query("""
+        UPDATE APPModel SET state = CASE WHEN :enabled THEN state | :flag ELSE state & ~:flag END
+        WHERE pkgName = :packageName AND userId = :userId
+    """)
+    suspend fun setAppSelectionFlag(packageName: String, userId: Int, flag: Int, enabled: Boolean)
+
     @Query("UPDATE APPModel SET state = CASE WHEN :enabled THEN state | :flag ELSE state & ~:flag END WHERE pkgName IN (:packages)")
     suspend fun setPackageSelectionFlag(packages: List<String>, flag: Int, enabled: Boolean)
 

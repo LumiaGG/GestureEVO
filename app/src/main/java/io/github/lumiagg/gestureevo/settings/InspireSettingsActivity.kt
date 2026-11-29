@@ -42,6 +42,7 @@ import io.github.lumiagg.gestureevo.settings.ui.IntegerSliderBottomSheet
 import io.github.lumiagg.gestureevo.settings.ui.PointerTouchAreaOffsetBottomSheet
 import io.github.lumiagg.gestureevo.settings.ui.SelectAPPCallBack
 import io.github.lumiagg.gestureevo.settings.ui.showEditTextBottomSheet
+import io.github.lumiagg.gestureevo.sideappindex.KEY_SIDE_APP_INDEX_REVERSE_LETTERS
 import io.github.lumiagg.gestureevo.utils.ToastHelper
 import io.github.lumiagg.gestureevo.utils.app.appDisplayName
 import io.github.lumiagg.gestureevo.utils.readKey
@@ -130,6 +131,14 @@ class InspireSettingsActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { PressInputStatus.message.collect { binding.globalPressStatusText.setText(it) } }
+                launch {
+                    getAPPDao().observeAppCountWithFlags(
+                        APPModel.FLAG_LAUNCHER or APPModel.FLAG_SIDE_APP_INDEX_DISABLED,
+                    ).collect { count ->
+                        binding.sideAppIndexBlacklistCount.text =
+                            resources.getQuantityString(R.plurals.side_app_index_blacklist_count, count, count)
+                    }
+                }
                 getAPPDao().observeSelectedPackages(APPModel.FLAG_ACCESSIBILITY_DISABLED).collect { packages ->
                     binding.accessibilityBlacklistCount.text = resources.getQuantityString(
                         R.plurals.accessibility_blacklist_count,
@@ -150,6 +159,8 @@ class InspireSettingsActivity : AppCompatActivity() {
     }
 
     private suspend fun initializeViews() {
+        binding.sideAppIndexReverseLettersSwitch.isChecked =
+            settingsStore.readKey(KEY_SIDE_APP_INDEX_REVERSE_LETTERS, false)
         io.github.lumiagg.gestureevo.drop.DropPreferences.ensureGlobalPressWhitelist(this)
         // Initialize OCR-priority switch state
         val ocrPriority = settingsStore.readKey(KEY_OCR_PRIORITY, true)
@@ -296,6 +307,17 @@ class InspireSettingsActivity : AppCompatActivity() {
     }
 
     private fun setupListeners() {
+        binding.sideAppIndexBlacklistRow.setOnClickListener {
+            BlackListSelectAPPBottomSheet(
+                this,
+                lifecycleScope,
+                object : SelectAPPCallBack {},
+                blackListFlag = APPModel.FLAG_SIDE_APP_INDEX_DISABLED,
+            ).show()
+        }
+        binding.sideAppIndexReverseLettersSwitch.setOnCheckedChangeListener { _, enabled ->
+            lifecycleScope.launch { settingsStore.saveKey(KEY_SIDE_APP_INDEX_REVERSE_LETTERS, enabled) }
+        }
         // OCR-priority switch listener
         binding.ocrPrioritySwitch.setOnCheckedChangeListener { _, isChecked ->
             lifecycleScope.launch {
