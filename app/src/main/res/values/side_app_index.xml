@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="gesture_action_side_app_index">侧边应用索引</string>
+  <string name="side_app_index_settings_summary">调整字母顺序和应用黑名单</string>
+  <string name="side_app_index_blacklist_title">应用黑名单</string>
+  <string name="side_app_index_blacklist_summary">勾选要从侧边应用索引隐藏的应用</string>
+  <string name="side_app_index_app_profile">%1$s（用户 %2$d）</string>
+  <plurals name="side_app_index_blacklist_count">
+    <item quantity="other">已隐藏 %d 个应用</item>
+  </plurals>
+  <string name="side_app_index_reverse_letters">逆序字母</string>
+  <string name="side_app_index_reverse_letters_summary">将索引字母按 Z 到 A 排列，# 组移到末尾</string>
+  <string name="side_app_index_appearance_description">调整背景模糊和卡片模糊</string>
+  <string name="side_app_index_background_blur">@string/appearance_settings_global_background_blur</string>
+  <string name="side_app_index_card_blur">@string/appearance_settings_global_card_background_blur</string>
+  <string name="side_app_index_loading">正在加载应用…</string>
+  <string name="side_app_index_empty">没有可显示的应用</string>
+  <string name="side_app_index_load_failed">无法加载应用列表</string>
+  <string name="side_app_index_profile_app">%1$s（用户 %2$d）</string>
+</resources>

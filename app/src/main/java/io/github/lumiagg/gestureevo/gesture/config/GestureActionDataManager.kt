@@ -2,11 +2,13 @@ package io.github.lumiagg.gestureevo.gesture.config
 
 import android.content.Context
 import android.util.Log
+import androidx.datastore.preferences.core.Preferences
 import io.github.lumiagg.gestureevo.R
 import io.github.lumiagg.gestureevo.utils.actionStore
 import io.github.lumiagg.gestureevo.utils.readKey
 import io.github.lumiagg.gestureevo.utils.saveKey
 import java.util.UUID
+import kotlinx.coroutines.flow.first
 
 object GestureActionDataManager {
     const val TAG = "GestureActionDataManager"
@@ -94,10 +96,11 @@ object GestureActionDataManager {
     }
 
     // Existing action item management functions
-    suspend fun readActionItemList(context: Context, tag: String): List<GestureActionItem>? {
-        val actionItemListJson = context.actionStore.readKey(tag, "")
-        return GestureActionItem.toModelList(actionItemListJson)
-    }
+    suspend fun readActionItemList(context: Context, tag: String): List<GestureActionItem>? =
+        readActionItemList(context.actionStore.data.first(), tag)
+
+    internal fun readActionItemList(preferences: Preferences, tag: String): List<GestureActionItem>? =
+        GestureActionItem.toModelList(preferences.readKey(tag, ""))
 
     suspend fun addActionItem(context: Context, tag: String, actionItem: GestureActionItem) {
         Log.d(TAG, "actionItemListAdd: $tag")

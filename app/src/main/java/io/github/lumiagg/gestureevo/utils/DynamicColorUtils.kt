@@ -1,5 +1,6 @@
 package io.github.lumiagg.gestureevo.utils
 
+import androidx.appcompat.app.AppCompatDelegate
 import android.app.Activity
 import android.app.Application
 import android.content.Context
@@ -73,6 +74,7 @@ object DynamicColorUtils {
         val primaryFixed: Int = 0,
         val onPrimaryContainer: Int = 0,
         val secondaryContainer: Int = 0,
+        val onSecondaryContainer: Int = 0,
         val inverseOnSurface: Int = 0,
         val surfaceContainer: Int = 0,
         val surfaceContainerHigh: Int = 0,
@@ -97,6 +99,7 @@ object DynamicColorUtils {
 
     val inverseOnSurfaceColor: Int get() = published.inverseOnSurface
     val secondaryContainerColor: Int get() = published.secondaryContainer
+    val onSecondaryContainerColor: Int get() = published.onSecondaryContainer
     val surfaceContainerHighestColor: Int get() = published.surfaceContainerHighest
     val onPrimaryContainerColor: Int get() = published.onPrimaryContainer
     val primaryFixedColor: Int get() = published.primaryFixed
@@ -192,6 +195,10 @@ object DynamicColorUtils {
 
     fun dynamicThemedContext(base: Context): Context {
         val themed = ContextThemeWrapper(base, R.style.Theme_GestureEVO)
+        val nightMode = if (base.isNightMode()) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+        if ((base.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) != nightMode) {
+            themed.applyOverrideConfiguration(Configuration().apply { uiMode = nightMode })
+        }
         val scheme = resolvedScheme()
         if (scheme == Scheme.SYSTEM && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val overlay =
@@ -243,6 +250,11 @@ object DynamicColorUtils {
                     MaterialR.attr.colorSecondaryContainer,
                     fallback.secondaryContainer
                 ),
+                onSecondaryContainer = MaterialColors.getColor(
+                    context,
+                    MaterialR.attr.colorOnSecondaryContainer,
+                    fallback.onSecondaryContainer
+                ),
                 inverseOnSurface = MaterialColors.getColor(
                     context,
                     MaterialR.attr.colorOnSurfaceInverse,
@@ -293,6 +305,7 @@ object DynamicColorUtils {
             primaryFixed = palette.primaryInverse,
             onPrimaryContainer = palette.onPrimaryContainer,
             secondaryContainer = palette.secondaryContainer,
+            onSecondaryContainer = palette.onSecondaryContainer,
             inverseOnSurface = palette.inverseOnSurface,
             surfaceContainer = palette.surfaceContainer,
             surfaceContainerHigh = palette.surfaceContainerHigh,
@@ -463,8 +476,12 @@ object DynamicColorUtils {
 
     // Checks whether the context is in night mode.
     fun Context.isNightMode(): Boolean {
-        return (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+        return when (AppCompatDelegate.getDefaultNightMode()) {
+            AppCompatDelegate.MODE_NIGHT_YES -> true
+            AppCompatDelegate.MODE_NIGHT_NO -> false
+            else -> (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                 Configuration.UI_MODE_NIGHT_YES
+        }
     }
 
     private fun logDynamicColors() {

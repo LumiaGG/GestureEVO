@@ -49,19 +49,12 @@
           android:inputType="textCapSentences"
           android:maxLines="1" />
       </com.google.android.material.textfield.TextInputLayout>
-      <com.google.android.material.textfield.TextInputLayout
-        android:id="@+id/matchTypeLayout"
-        style="@style/LinkSettingsDropdown"
+      <io.github.lumiagg.gestureevo.settings.ui.SettingsChoiceRow
+        android:id="@+id/matchTypeChoice"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:hint="@string/link_rule_match_type">
-        <com.google.android.material.textfield.MaterialAutoCompleteTextView
-          android:id="@+id/matchTypeInput"
-          android:layout_width="match_parent"
-          android:layout_height="wrap_content"
-          android:inputType="none" />
-      </com.google.android.material.textfield.TextInputLayout>
+        app:settingsRowTitle="@string/link_rule_match_type" />
       <com.google.android.material.textfield.TextInputLayout
         android:id="@+id/patternLayout"
         style="@style/LinkSettingsInput"
@@ -125,19 +118,12 @@
           android:layout_width="wrap_content"
           android:layout_height="wrap_content" />
       </io.github.lumiagg.gestureevo.settings.ui.SettingsSwitchRow>
-      <com.google.android.material.textfield.TextInputLayout
-        android:id="@+id/resolveStrategyLayout"
-        style="@style/LinkSettingsDropdown"
+      <io.github.lumiagg.gestureevo.settings.ui.SettingsChoiceRow
+        android:id="@+id/resolveStrategyChoice"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:hint="@string/link_rule_resolve_strategy">
-        <com.google.android.material.textfield.MaterialAutoCompleteTextView
-          android:id="@+id/resolveStrategyInput"
-          android:layout_width="match_parent"
-          android:layout_height="wrap_content"
-          android:inputType="none" />
-      </com.google.android.material.textfield.TextInputLayout>
+        app:settingsRowTitle="@string/link_rule_resolve_strategy" />
       <com.google.android.material.textview.MaterialTextView
         style="@style/LinkSettingsHeading"
         android:text="@string/link_rule_section_advanced" />

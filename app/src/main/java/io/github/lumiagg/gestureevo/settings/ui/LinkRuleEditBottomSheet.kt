@@ -3,7 +3,6 @@ package io.github.lumiagg.gestureevo.settings.ui
 import io.github.lumiagg.gestureevo.utils.ioResult
 import android.app.Activity
 import android.view.LayoutInflater
-import android.widget.ArrayAdapter
 import io.github.lumiagg.gestureevo.utils.ToastHelper
 import androidx.lifecycle.LifecycleCoroutineScope
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -69,12 +68,10 @@ class LinkRuleEditBottomSheet(
             LinkMatchType.REGEX,
             LinkMatchType.EXACT
         )
-        binding.matchTypeInput.setAdapter(
-            ArrayAdapter(binding.root.context, android.R.layout.simple_dropdown_item_1line, labels)
-        )
+        binding.matchTypeChoice.setOptions(labels)
         val index = values.indexOf(selectedMatchType).coerceAtLeast(0)
-        binding.matchTypeInput.setText(labels[index], false)
-        binding.matchTypeInput.setOnItemClickListener { _, _, position, _ ->
+        binding.matchTypeChoice.setSelection(index)
+        binding.matchTypeChoice.setOnChoiceListener { position ->
             selectedMatchType = values[position]
         }
     }
@@ -90,22 +87,20 @@ class LinkRuleEditBottomSheet(
             LinkResolveStrategy.DIRECT,
             LinkResolveStrategy.REDISPATCH
         )
-        binding.resolveStrategyInput.setAdapter(
-            ArrayAdapter(binding.root.context, android.R.layout.simple_dropdown_item_1line, labels)
-        )
+        binding.resolveStrategyChoice.setOptions(labels)
         val index = values.indexOf(selectedStrategy).coerceAtLeast(0)
-        binding.resolveStrategyInput.setText(labels[index], false)
-        binding.resolveStrategyInput.setOnItemClickListener { _, _, position, _ ->
+        binding.resolveStrategyChoice.setSelection(index)
+        binding.resolveStrategyChoice.setOnChoiceListener { position ->
             selectedStrategy = values[position]
         }
         binding.resolveShortSwitch.isChecked = original?.resolveShortLink ?: false
-        binding.resolveStrategyLayout.visibility = if (binding.resolveShortSwitch.isChecked) android.view.View.VISIBLE else android.view.View.GONE
+        binding.resolveStrategyChoice.visibility = if (binding.resolveShortSwitch.isChecked) android.view.View.VISIBLE else android.view.View.GONE
         binding.resolveShortSwitch.setOnCheckedChangeListener { _, checked ->
-            binding.resolveStrategyLayout.visibility = if (checked) android.view.View.VISIBLE else android.view.View.GONE
+            binding.resolveStrategyChoice.visibility = if (checked) android.view.View.VISIBLE else android.view.View.GONE
         }
         if (selectedStrategy != LinkResolveStrategy.NONE) {
             binding.resolveShortSwitch.isChecked = true
-            binding.resolveStrategyLayout.visibility = android.view.View.VISIBLE
+            binding.resolveStrategyChoice.visibility = android.view.View.VISIBLE
         }
     }
 

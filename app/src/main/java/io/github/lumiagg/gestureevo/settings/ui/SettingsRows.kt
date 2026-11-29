@@ -20,7 +20,7 @@ import io.github.lumiagg.gestureevo.R
 import io.github.lumiagg.gestureevo.utils.DynamicColorUtils
 import io.github.lumiagg.gestureevo.utils.dp2px
 
-class SettingsNavRow @JvmOverloads constructor(
+open class SettingsNavRow @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0,
@@ -28,8 +28,9 @@ class SettingsNavRow @JvmOverloads constructor(
 
     private val valueSlotIndex: Int
     private val swatchView: View?
-    private val chevronView: ImageView
-    private val titleView: TextView
+    internal val chevronView: ImageView
+    internal val titleView: TextView
+    internal val summaryView: TextView
     private var building = true
 
     init {
@@ -63,9 +64,10 @@ class SettingsNavRow @JvmOverloads constructor(
         }
         titleView = labelView(title, isTitle = true)
         textColumn.addView(titleView)
-        textColumn.addView(labelView(summary, isTitle = false).apply {
+        summaryView = labelView(summary, isTitle = false).apply {
             isGone = summary.isBlank()
-        })
+        }
+        textColumn.addView(summaryView)
         addView(textColumn)
 
         swatchView = if (showSwatch) {
@@ -113,6 +115,10 @@ class SettingsNavRow @JvmOverloads constructor(
 
     fun setTitle(text: CharSequence?) {
         titleView.text = text
+    }
+
+    protected fun setTrailingIcon(iconRes: Int) {
+        chevronView.setImageResource(iconRes)
     }
 
     fun setSwatchColor(color: Int) {

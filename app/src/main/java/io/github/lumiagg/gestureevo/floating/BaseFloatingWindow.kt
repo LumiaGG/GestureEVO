@@ -12,6 +12,7 @@ import android.view.View
 import android.view.WindowManager
 import io.github.lumiagg.gestureevo.utils.fullscreenOverlayCompatibilityEnabled
 import io.github.lumiagg.gestureevo.utils.postOnMain
+import io.github.lumiagg.gestureevo.utils.OverlaySurfaceBlur
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -152,6 +153,25 @@ abstract class BaseFloatingWindow(
         }.onFailure { err ->
             Log.d(logTag, "updateViewLayout failed: $err")
         }.isSuccess
+    }
+
+    protected fun applyOverlayBlur(
+        view: View,
+        params: WindowManager.LayoutParams,
+        radius: Int,
+        preferSurfaceBlur: Boolean,
+        fallbackToWindow: Boolean = false,
+    ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val useSurface = preferSurfaceBlur && OverlaySurfaceBlur.apply(view, radius)
+        if (preferSurfaceBlur && !useSurface && !fallbackToWindow) return
+        val windowRadius = if (useSurface) 0 else radius
+        val flag = WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+        val flags = if (windowRadius > 0) params.flags or flag else params.flags and flag.inv()
+        if (params.blurBehindRadius == windowRadius && params.flags == flags) return
+        params.blurBehindRadius = windowRadius
+        params.flags = flags
+        updateViewLayoutSafely(view, params)
     }
 
     protected fun isAttachRequested(view: View): Boolean = attachments.isRequested(view)

@@ -10,7 +10,7 @@ object SettingsSearchRegistry {
         entry(
             id = "root_dynamic_shortcuts",
             titleResId = R.string.dynamic_shortcuts_title,
-            pageTitleResId = R.string.settings_title,
+            pageTitleResId = R.string.inspire_settings_title,
             targetActivity = DynamicShortcutSettingsActivity::class.java,
             keywords = listOf("动态快捷方式", "导入", "桌面", "shortcuts", "launcher", "import")
         ),
@@ -67,9 +67,16 @@ object SettingsSearchRegistry {
         entry(
             id = "root_freeform",
             titleResId = R.string.freeform_settings_title,
-            pageTitleResId = R.string.settings_title,
+            pageTitleResId = R.string.inspire_settings_title,
             targetActivity = FreeFormSettingsActivity::class.java,
             keywords = listOf("小窗", "freeform", "窗口")
+        ),
+        entry(
+            id = "feature_link_distribution",
+            titleResId = R.string.link_settings_title,
+            pageTitleResId = R.string.inspire_settings_title,
+            targetActivity = LinkRuleSettingsActivity::class.java,
+            keywords = listOf("链接分发", "链接规则", "link routing")
         ),
         entry(
             id = "root_data",
@@ -167,6 +174,30 @@ object SettingsSearchRegistry {
             keywords = listOf("语言", "language")
         ),
         entry(
+            id = "appearance_dark_theme",
+            titleResId = R.string.appearance_settings_dark_theme,
+            pageTitleResId = R.string.appearance_settings_title,
+            targetActivity = AppearanceSettingsActivity::class.java,
+            targetViewId = R.id.globalAppearanceCard,
+            keywords = listOf("深色模式", "夜间模式", "dark mode")
+        ),
+        entry(
+            id = "appearance_global_background_blur",
+            titleResId = R.string.appearance_settings_global_background_blur,
+            pageTitleResId = R.string.appearance_settings_title,
+            targetActivity = AppearanceSettingsActivity::class.java,
+            targetViewId = R.id.globalAppearanceCard,
+            keywords = listOf("全局背景模糊", "all background blur")
+        ),
+        entry(
+            id = "appearance_global_card_background_blur",
+            titleResId = R.string.appearance_settings_global_card_background_blur,
+            pageTitleResId = R.string.appearance_settings_title,
+            targetActivity = AppearanceSettingsActivity::class.java,
+            targetViewId = R.id.globalAppearanceCard,
+            keywords = listOf("全局卡片背景模糊", "all card blur")
+        ),
+        entry(
             id = "appearance_color_scheme",
             titleResId = R.string.appearance_settings_color_scheme_hint,
             pageTitleResId = R.string.appearance_settings_title,
@@ -261,6 +292,22 @@ object SettingsSearchRegistry {
             targetActivity = AppearanceSettingsActivity::class.java,
             targetViewId = R.id.keyboardAppearanceCard,
             keywords = listOf("键盘卡片背景模糊", "键盘卡片模糊", "keyboard card blur")
+        ),
+        entry(
+            id = "appearance_side_app_index_blur",
+            titleResId = R.string.side_app_index_background_blur,
+            pageTitleResId = R.string.appearance_settings_title,
+            targetActivity = AppearanceSettingsActivity::class.java,
+            targetViewId = R.id.sideAppIndexAppearanceCard,
+            keywords = listOf("侧边应用索引", "side app index")
+        ),
+        entry(
+            id = "appearance_side_app_index_card_blur",
+            titleResId = R.string.side_app_index_card_blur,
+            pageTitleResId = R.string.appearance_settings_title,
+            targetActivity = AppearanceSettingsActivity::class.java,
+            targetViewId = R.id.sideAppIndexAppearanceCard,
+            keywords = listOf("侧边应用索引", "side app index")
         ),
         entry(
             id = "appearance_pin_pool_blur",
@@ -661,65 +708,83 @@ object SettingsSearchRegistry {
         ),
 
         entry(
+            id = "side_app_index_reverse_letters",
+            titleResId = R.string.side_app_index_reverse_letters,
+            summaryResId = R.string.side_app_index_reverse_letters_summary,
+            pageTitleResId = R.string.gesture_action_side_app_index,
+            targetActivity = InspireSettingsActivity::class.java,
+            targetViewId = R.id.side_app_index_reverse_letters_row,
+            keywords = listOf("侧边应用索引", "字母排序", "side app index")
+        ),
+        entry(
+            id = "side_app_index_blacklist",
+            titleResId = R.string.side_app_index_blacklist_title,
+            summaryResId = R.string.side_app_index_blacklist_summary,
+            pageTitleResId = R.string.gesture_action_side_app_index,
+            targetActivity = InspireSettingsActivity::class.java,
+            targetViewId = R.id.side_app_index_blacklist_row,
+            keywords = listOf("侧边应用索引", "隐藏应用", "hide apps")
+        ),
+        entry(
             id = "inspire_ocr",
             titleResId = R.string.inspire_settings_ocr_priority,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_screen_content,
             targetActivity = InspireSettingsActivity::class.java,
-            targetViewId = R.id.screenContentSwitchCard,
+            targetViewId = R.id.inspire_ocr_row,
             keywords = listOf("ocr", "取词", "识别")
         ),
         entry(
             id = "inspire_double_check",
             titleResId = R.string.inspire_settings_double_check,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_screen_content,
             targetActivity = InspireSettingsActivity::class.java,
-            targetViewId = R.id.screenContentSwitchCard,
+            targetViewId = R.id.inspire_double_check_row,
             keywords = listOf("二次确认", "确认")
         ),
         entry(
             id = "inspire_selection_vibrate",
             titleResId = R.string.inspire_settings_selection_vibrate,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_screen_content,
             targetActivity = InspireSettingsActivity::class.java,
-            targetViewId = R.id.screenContentSwitchCard,
+            targetViewId = R.id.inspire_selection_vibrate_row,
             keywords = listOf("震动", "振动", "框选", "进入框选", "vibrate")
         ),
         entry(
             id = "inspire_edge_back",
             titleResId = R.string.inspire_settings_edge_back,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_screen_content,
             targetActivity = InspireSettingsActivity::class.java,
-            targetViewId = R.id.screenContentSwitchCard,
+            targetViewId = R.id.inspire_edge_back_row,
             keywords = listOf("返回", "边缘", "滑动", "悬浮窗", "back", "edge", "swipe")
         ),
         entry(
             id = "inspire_delay_remove",
             titleResId = R.string.inspire_settings_delay_remove_image,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_screen_content,
             targetActivity = InspireSettingsActivity::class.java,
-            targetViewId = R.id.screenContentSwitchCard,
+            targetViewId = R.id.inspire_delay_remove_row,
             keywords = listOf("延迟删除", "移除图片")
         ),
         entry(
             id = "inspire_show_engine",
             titleResId = R.string.inspire_settings_show_engine,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_screen_content,
             targetActivity = InspireSettingsActivity::class.java,
-            targetViewId = R.id.screenContentSwitchCard,
+            targetViewId = R.id.inspire_show_engine_row,
             keywords = listOf("显示引擎", "搜索引擎")
         ),
         entry(
             id = "inspire_strong_copy",
             titleResId = R.string.inspire_settings_strong_copy,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_screen_content,
             targetActivity = InspireSettingsActivity::class.java,
-            targetViewId = R.id.screenContentSwitchCard,
+            targetViewId = R.id.inspire_strong_copy_row,
             keywords = listOf("强复制", "自动复制", "剪切板", "clipboard", "copy")
         ),
         entry(
             id = "inspire_share_and_drop",
             titleResId = R.string.inspire_settings_share_settings_title,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_share_drop,
             targetActivity = InspireSettingsActivity::class.java,
             targetViewId = R.id.defaultShareBehaviorCard,
             keywords = listOf("分享设置", "外部拖放设置", "分享与拖放", "拖拽", "sharing", "drag and drop")
@@ -727,135 +792,135 @@ object SettingsSearchRegistry {
         entry(
             id = "inspire_share_behavior",
             titleResId = R.string.inspire_settings_default_share_behavior_title,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_share_drop,
             targetActivity = InspireSettingsActivity::class.java,
-            targetViewId = R.id.defaultShareBehaviorCard,
+            targetViewId = R.id.default_share_behavior_row,
             keywords = listOf("默认分享行为", "share behavior")
         ),
         entry(
             id = "inspire_external_drop",
             titleResId = R.string.inspire_settings_external_drop,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_share_drop,
             targetActivity = InspireSettingsActivity::class.java,
-            targetViewId = R.id.defaultShareBehaviorCard,
+            targetViewId = R.id.inspire_external_drop_row,
             keywords = listOf("外部拖放", "拖拽", "工具按钮", "Pin池", "Pin图", "分词", "悬浮窗", "drop", "drag", "tool buttons", "tokenize")
         ),
         entry(
             id = "global_press_drag",
             titleResId = R.string.global_press_title,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_global_press,
             targetActivity = InspireSettingsActivity::class.java,
-            targetViewId = R.id.globalPressCard,
+            targetViewId = R.id.global_press_row,
             keywords = listOf("全局长按拖放", "文字", "图片", "Shizuku", "长按时间", "提前读取", "长按菜单", "early text", "白名单", "允许应用", "global long press drag drop", "duration", "allowlist", "allowed apps")
         ),
         entry(
             id = "inspire_external_drop_conversion",
             titleResId = R.string.external_drop_conversion_title,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_share_drop,
             targetActivity = InspireSettingsActivity::class.java,
-            targetViewId = R.id.defaultShareBehaviorCard,
+            targetViewId = R.id.external_drop_conversion_row,
             keywords = listOf("拖拽", "图文转换", "文字转图片", "图片转文字", "OCR", "drag", "convert", "text", "image")
         ),
         entry(
             id = "inspire_external_drop_position",
             titleResId = R.string.inspire_settings_external_drop_position,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_share_drop,
             targetActivity = InspireSettingsActivity::class.java,
-            targetViewId = R.id.defaultShareBehaviorCard,
+            targetViewId = R.id.external_drop_position_row,
             keywords = listOf("拖放悬浮窗位置", "底部", "左侧", "右侧", "drop", "position", "bottom", "left", "right")
         ),
         entry(
             id = "inspire_external_drop_sidebar_max_columns",
             titleResId = R.string.inspire_settings_external_drop_sidebar_max_columns,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_share_drop,
             targetActivity = InspireSettingsActivity::class.java,
-            targetViewId = R.id.defaultShareBehaviorCard,
+            targetViewId = R.id.external_drop_sidebar_max_columns_row,
             keywords = listOf("拖放", "侧边", "最大列数", "drop", "sidebar", "columns")
         ),
         entry(
             id = "inspire_external_drop_sidebar_max_height",
             titleResId = R.string.inspire_settings_external_drop_sidebar_max_height,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_share_drop,
             targetActivity = InspireSettingsActivity::class.java,
-            targetViewId = R.id.defaultShareBehaviorCard,
+            targetViewId = R.id.external_drop_sidebar_max_height_row,
             keywords = listOf("拖放", "侧边", "高度上限", "安全可用高度", "百分比", "drop", "sidebar", "height", "percent")
         ),
         entry(
             id = "inspire_external_drop_sidebar_fill_priority",
             titleResId = R.string.inspire_settings_external_drop_sidebar_fill_priority,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_share_drop,
             targetActivity = InspireSettingsActivity::class.java,
-            targetViewId = R.id.defaultShareBehaviorCard,
+            targetViewId = R.id.external_drop_sidebar_fill_priority_row,
             keywords = listOf("拖放", "排布优先级", "高度", "展开列", "更窄", "更短", "drop", "sidebar", "layout", "priority", "height", "columns")
         ),
         entry(
             id = "inspire_external_drop_engines",
             titleResId = R.string.inspire_settings_external_drop_engines,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_share_drop,
             targetActivity = InspireSettingsActivity::class.java,
-            targetViewId = R.id.defaultShareBehaviorCard,
+            targetViewId = R.id.inspire_external_drop_engines_row,
             keywords = listOf("外部拖放", "搜索引擎", "图片搜索", "drop", "search engine")
         ),
         entry(
             id = "inspire_translation_app",
             titleResId = R.string.inspire_settings_translation_app_title,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.inspire_settings_app_selection_title,
             targetActivity = InspireSettingsActivity::class.java,
-            targetViewId = R.id.appSelectionCard,
+            targetViewId = R.id.translation_app_row,
             keywords = listOf("翻译应用", "translation")
         ),
         entry(
             id = "inspire_search_app",
             titleResId = R.string.inspire_settings_search_app_title,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.inspire_settings_app_selection_title,
             targetActivity = InspireSettingsActivity::class.java,
-            targetViewId = R.id.appSelectionCard,
+            targetViewId = R.id.search_app_row,
             keywords = listOf("搜索方式", "搜索应用", "search method")
         ),
         entry(
             id = "inspire_image_app",
             titleResId = R.string.inspire_settings_image_app_title,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.inspire_settings_app_selection_title,
             targetActivity = InspireSettingsActivity::class.java,
-            targetViewId = R.id.appSelectionCard,
+            targetViewId = R.id.image_app_row,
             keywords = listOf("图片应用", "图像编辑")
         ),
         entry(
             id = "inspire_share_image_app",
             titleResId = R.string.inspire_settings_default_share_image_app_title,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.inspire_settings_app_selection_title,
             targetActivity = InspireSettingsActivity::class.java,
-            targetViewId = R.id.appSelectionCard,
+            targetViewId = R.id.default_share_image_app_row,
             keywords = listOf("默认分享图片", "share image")
         ),
         entry(
             id = "inspire_link_open",
             titleResId = R.string.inspire_settings_default_link_open_title,
-            pageTitleResId = R.string.inspire_settings_title,
-            targetActivity = InspireSettingsActivity::class.java,
-            targetViewId = R.id.appSelectionCard,
+            pageTitleResId = R.string.link_settings_title,
+            targetActivity = LinkRuleSettingsActivity::class.java,
+            targetViewId = R.id.rulesCard,
             keywords = listOf("默认链接打开", "link open", "浏览器")
         ),
         entry(
             id = "inspire_pointer_trail",
             titleResId = R.string.inspire_settings_show_pointer_trail,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_pointer,
             targetActivity = InspireSettingsActivity::class.java,
-            targetViewId = R.id.PointerCard,
+            targetViewId = R.id.inspire_pointer_trail_row,
             keywords = listOf("指针轨迹", "pointer trail")
         ),
         entry(
             id = "inspire_pointer_touch_area",
             titleResId = R.string.inspire_settings_always_show_pointer_touch_area,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_pointer,
             targetActivity = InspireSettingsActivity::class.java,
-            targetViewId = R.id.PointerCard,
+            targetViewId = R.id.inspire_pointer_touch_area_row,
             keywords = listOf("触摸区域", "指针触摸区域", "touch area", "pointer touch")
         ),
         entry(
             id = "inspire_pointer_touch_area_offset",
             titleResId = R.string.inspire_settings_pointer_touch_area_offset,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_pointer,
             targetActivity = InspireSettingsActivity::class.java,
             targetViewId = R.id.pointer_touch_area_offset_row,
             summaryResId = R.string.inspire_settings_pointer_touch_area_offset_desc,
@@ -864,16 +929,16 @@ object SettingsSearchRegistry {
         entry(
             id = "inspire_pointer_drag",
             titleResId = R.string.inspire_settings_pointer_drag_mode,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_pointer,
             targetActivity = InspireSettingsActivity::class.java,
-            targetViewId = R.id.PointerCard,
+            targetViewId = R.id.pointer_drag_mode_row,
             keywords = listOf("拖拽模式", "pointer drag")
         ),
         entry(
             id = "screen_content_link_radar",
             titleResId = R.string.screen_content_link_radar_title,
             summaryResId = R.string.screen_content_link_radar_summary,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_screen_content,
             targetActivity = InspireSettingsActivity::class.java,
             targetViewId = R.id.screen_content_link_radar_row,
             keywords = listOf("屏幕内容", "链接雷达", "链接高亮", "screen content", "link radar")
@@ -882,7 +947,7 @@ object SettingsSearchRegistry {
             id = "pointer_top_edge_panels",
             titleResId = R.string.pointer_top_edge_panels_title,
             summaryResId = R.string.pointer_top_edge_panels_summary,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_pointer,
             targetActivity = InspireSettingsActivity::class.java,
             targetViewId = R.id.pointer_top_edge_panels_row,
             keywords = listOf("指针", "顶部", "通知中心", "控制中心", "pointer", "notifications", "quick settings")
@@ -891,7 +956,7 @@ object SettingsSearchRegistry {
             id = "pointer_hover_menu",
             titleResId = R.string.pointer_hover_menu_title,
             summaryResId = R.string.pointer_hover_menu_summary,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_pointer,
             targetActivity = InspireSettingsActivity::class.java,
             targetViewId = R.id.pointer_hover_menu_row,
             keywords = listOf("指针", "悬停", "菜单", "长按", "双击", "框选", "链接", "pointer hover menu")
@@ -900,7 +965,7 @@ object SettingsSearchRegistry {
             id = "pointer_link_radar",
             titleResId = R.string.inspire_settings_link_radar_title,
             summaryResId = R.string.inspire_settings_link_radar_desc,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_pointer,
             targetActivity = InspireSettingsActivity::class.java,
             targetViewId = R.id.pointer_link_radar_row,
             keywords = listOf("指针", "链接雷达", "链接高亮", "pointer", "link radar")
@@ -908,7 +973,7 @@ object SettingsSearchRegistry {
         entry(
             id = "inspire_pin_pool_mode",
             titleResId = R.string.inspire_settings_pin_pool_mode_title,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_pin_pool,
             targetActivity = InspireSettingsActivity::class.java,
             targetViewId = R.id.pin_pool_mode_row,
             summaryResId = R.string.inspire_settings_pin_pool_mode_desc,
@@ -917,7 +982,7 @@ object SettingsSearchRegistry {
         entry(
             id = "inspire_pin_pool_local_rule_extraction",
             titleResId = R.string.inspire_settings_pin_pool_local_rule_extraction_title,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_pin_pool,
             targetActivity = InspireSettingsActivity::class.java,
             targetViewId = R.id.pin_pool_local_rule_extraction_row,
             summaryResId = R.string.inspire_settings_pin_pool_local_rule_extraction_desc,
@@ -926,7 +991,7 @@ object SettingsSearchRegistry {
         entry(
             id = "inspire_pin_pool_save_screen_content",
             titleResId = R.string.inspire_settings_pin_pool_save_screen_content_title,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_pin_pool,
             targetActivity = InspireSettingsActivity::class.java,
             targetViewId = R.id.pin_pool_save_screen_content_row,
             summaryResId = R.string.inspire_settings_pin_pool_save_screen_content_desc,
@@ -935,7 +1000,7 @@ object SettingsSearchRegistry {
         entry(
             id = "inspire_pin_pool_auto_copy_clipboard",
             titleResId = R.string.inspire_settings_pin_pool_auto_copy_clipboard_title,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_pin_pool,
             targetActivity = InspireSettingsActivity::class.java,
             targetViewId = R.id.pin_pool_auto_copy_clipboard_row,
             summaryResId = R.string.inspire_settings_pin_pool_auto_copy_clipboard_desc,
@@ -944,7 +1009,7 @@ object SettingsSearchRegistry {
         entry(
             id = "inspire_pin_pool_auto_delete",
             titleResId = R.string.inspire_settings_pin_pool_auto_delete_title,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_pin_pool,
             targetActivity = InspireSettingsActivity::class.java,
             targetViewId = R.id.pin_pool_auto_delete_row,
             summaryResId = R.string.inspire_settings_pin_pool_auto_delete_desc,
@@ -953,17 +1018,17 @@ object SettingsSearchRegistry {
         entry(
             id = "inspire_notification_icon",
             titleResId = R.string.inspire_settings_notification_icon,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_notifications,
             targetActivity = InspireSettingsActivity::class.java,
-            targetViewId = R.id.notificationCard,
+            targetViewId = R.id.inspire_notification_icon_row,
             keywords = listOf("通知图标", "notification icon")
         ),
         entry(
             id = "inspire_notification_whitelist",
             titleResId = R.string.inspire_settings_notification_whitelist,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_notifications,
             targetActivity = InspireSettingsActivity::class.java,
-            targetViewId = R.id.notificationCard,
+            targetViewId = R.id.notification_listener_white_list_button,
             keywords = listOf("通知白名单", "whitelist")
         ),
         entry(
@@ -971,22 +1036,22 @@ object SettingsSearchRegistry {
             titleResId = R.string.accessibility_blacklist_title,
             pageTitleResId = R.string.inspire_settings_title,
             targetActivity = InspireSettingsActivity::class.java,
-            targetViewId = R.id.accessibilitySettingsCard,
+            targetViewId = R.id.accessibility_blacklist_row,
             summaryResId = R.string.accessibility_blacklist_summary,
             keywords = listOf("无障碍", "黑名单", "accessibility", "blacklist", "blocklist")
         ),
         entry(
             id = "inspire_notification_blacklist",
             titleResId = R.string.inspire_settings_notification_blacklist,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_notifications,
             targetActivity = InspireSettingsActivity::class.java,
-            targetViewId = R.id.notificationCard,
+            targetViewId = R.id.notification_icon_black_list_button,
             keywords = listOf("通知黑名单", "blacklist")
         ),
         entry(
             id = "inspire_notification_display_time",
             titleResId = R.string.inspire_settings_notification_display_time,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_notifications,
             targetActivity = InspireSettingsActivity::class.java,
             targetViewId = R.id.notification_display_time_row,
             summaryResId = R.string.inspire_settings_notification_display_time_summary,
@@ -995,9 +1060,9 @@ object SettingsSearchRegistry {
         entry(
             id = "inspire_notification_permission",
             titleResId = R.string.inspire_settings_notification_permission,
-            pageTitleResId = R.string.inspire_settings_title,
+            pageTitleResId = R.string.feature_notifications,
             targetActivity = InspireSettingsActivity::class.java,
-            targetViewId = R.id.notificationCard,
+            targetViewId = R.id.notification_permission_button,
             keywords = listOf("通知权限", "permission")
         ),
         entry(
@@ -1005,7 +1070,7 @@ object SettingsSearchRegistry {
             titleResId = R.string.inspire_settings_keyboard_type_title,
             pageTitleResId = R.string.inspire_settings_title,
             targetActivity = InspireSettingsActivity::class.java,
-            targetViewId = R.id.keyboardTypeCard,
+            targetViewId = R.id.keyboardTypeRow,
             keywords = listOf("键盘", "keyboard")
         )
     )

@@ -1,11 +1,12 @@
 package io.github.lumiagg.gestureevo.gesture.ui
 
+import io.github.lumiagg.gestureevo.utils.ScreenTouch
+
 import io.github.lumiagg.gestureevo.databinding.GestureActionConfigPromptViewBinding
 import android.annotation.SuppressLint
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Rect
-import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
 import android.util.Log
 import android.view.LayoutInflater
@@ -18,7 +19,7 @@ import androidx.constraintlayout.utils.widget.ImageFilterView
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
-import androidx.core.graphics.toColorInt
+import io.github.lumiagg.gestureevo.utils.RadialOverlayBackground
 import androidx.core.view.doOnNextLayout
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
@@ -320,6 +321,49 @@ class MainActionView : ActionView {
     }
 
     @SuppressLint("ClickableViewAccessibility")
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        val handoff = nativeTouchHandoff
+        if (handoff != null) {
+            nativeTouch = nativeTouch?.update(event)
+            handoff(event)
+            if (nativeTouch == null) cancelNativeTouchHandoff()
+            return true
+        }
+        if (!capturesNativeWheelTouch || workMode != WorkMode.ACTIVE || isConfigMode) {
+            return super.dispatchTouchEvent(event)
+        }
+        nativeTouch = if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            ScreenTouch.from(event)
+        } else {
+            nativeTouch?.update(event)
+        }
+        isCancellingNativeTouch = event.actionMasked == MotionEvent.ACTION_CANCEL
+        try {
+            return super.dispatchTouchEvent(event) || event.actionMasked == MotionEvent.ACTION_DOWN
+        } finally {
+            isCancellingNativeTouch = false
+        }
+    }
+
+    internal var capturesNativeWheelTouch = false
+    internal var nativeTouch: ScreenTouch? = null
+        private set
+    internal var isCancellingNativeTouch = false
+        private set
+    private var nativeTouchHandoff: ((MotionEvent) -> Unit)? = null
+
+    internal fun holdNativeTouch(forward: (MotionEvent) -> Unit) {
+        nativeTouchHandoff = forward
+    }
+
+    internal fun cancelNativeTouchHandoff() {
+        nativeTouch = null
+        if (nativeTouchHandoff == null) return
+        nativeTouchHandoff = null
+        hide()
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         // Only DOWN event is dispatched to child views
         when {
@@ -491,6 +535,14 @@ class MainActionView : ActionView {
             itemMenuOverlay.hide()
             subActionView.hideItemMenu()
             subActionView.hideShrink()
+            if (nativeTouchHandoff != null) {
+                // Keep the window attached until Android finishes the stream it owns.
+                animate().cancel()
+                alpha = 0f
+                backgroundBlurCallback.invoke(false)
+                return@postOnMain
+            }
+            nativeTouch = null
             if (isVisible) {
                 if (!keepBackgroundBlur) {
                     backgroundBlurCallback.invoke(false)
@@ -503,6 +555,8 @@ class MainActionView : ActionView {
     }
 
     fun release() {
+        nativeTouch = null
+        nativeTouchHandoff = null
         cancelPositionAnimation()
         animate().cancel()
         itemMenuOverlay.hide()
@@ -558,21 +612,11 @@ class MainActionView : ActionView {
     }
 
     fun updateBackgroundGradient() {
-        val gradientDrawable = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            gradientType = GradientDrawable.RADIAL_GRADIENT
-            colors = intArrayOf(
-                wheelBackgroundColor,
-                "#00000000".toColorInt()  // Fully transparent (edge)
-            )
-            gradientRadius = max(width, height).toFloat()
-            setGradientCenter(
-                this@MainActionView.state.centerX.toFloat() / width,
-                this@MainActionView.state.centerY.toFloat() / height
-            )
+        val center = state
+        background = RadialOverlayBackground().apply {
+            setTintColor(wheelBackgroundColor)
+            position(width, height, center.centerX.toFloat(), center.centerY.toFloat())
         }
-
-        background = gradientDrawable
     }
 
     private suspend fun resolveWheelBackgroundColor(): Int = withContext(Dispatchers.IO) {

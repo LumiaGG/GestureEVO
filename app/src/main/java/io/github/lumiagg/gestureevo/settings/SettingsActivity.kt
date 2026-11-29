@@ -165,10 +165,6 @@ class SettingsActivity : AppCompatActivity() {
             preferenceManager.preferenceDataStore =
                 PreferenceDataStoreAdapter(requireContext().settingsStore, lifecycleScope)
             setPreferencesFromResource(R.xml.root_preferences, rootKey)
-            findPreference<Preference>("preferenceDynamicShortcuts")?.setOnPreferenceClickListener {
-                startActivity(Intent(requireActivity(), DynamicShortcutSettingsActivity::class.java))
-                true
-            }
             lifecycleScope.launch {
                 repeatOnLifecycle(Lifecycle.State.RESUMED) {
                     refreshConfigurationSummaries()
@@ -228,18 +224,6 @@ class SettingsActivity : AppCompatActivity() {
                 }
             }
 
-            findPreference<Preference>("preferenceFreeform")?.apply {
-                setOnPreferenceClickListener {
-                    startActivity(
-                        Intent(
-                            requireActivity(),
-                            FreeFormSettingsActivity::class.java
-                        )
-                    )
-                    return@setOnPreferenceClickListener true
-                }
-            }
-
             findPreference<Preference>("preferenceAbout")?.apply {
                 setOnPreferenceClickListener {
                     showAboutBottomSheet(requireActivity() as AppCompatActivity)
@@ -257,13 +241,6 @@ class SettingsActivity : AppCompatActivity() {
             findPreference<Preference>("preferenceExternalAction")?.apply {
                 setOnPreferenceClickListener {
                     startActivity(Intent(requireActivity(), ExternalActionSettingsActivity::class.java))
-                    return@setOnPreferenceClickListener true
-                }
-            }
-
-            findPreference<Preference>("preferenceLink")?.apply {
-                setOnPreferenceClickListener {
-                    startActivity(Intent(requireActivity(), LinkRuleSettingsActivity::class.java))
                     return@setOnPreferenceClickListener true
                 }
             }

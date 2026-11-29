@@ -78,6 +78,7 @@ class LinkRuleSettingsActivity : AppCompatActivity() {
         setupRulesList()
         setupEntries()
         setupRadarSwitch()
+        SettingsSearchNavigator.focusAnchorIfNeeded(binding.root, intent)
     }
 
     override fun onResume() {

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="gesture_action_side_app_index">Side app index</string>
+  <string name="side_app_index_settings_summary">Change the letter order and manage hidden apps</string>
+  <string name="side_app_index_blacklist_title">App blacklist</string>
+  <string name="side_app_index_blacklist_summary">Select apps to hide from the side app index</string>
+  <string name="side_app_index_app_profile">%1$s (user %2$d)</string>
+  <plurals name="side_app_index_blacklist_count">
+    <item quantity="one">%d app hidden</item>
+    <item quantity="other">%d apps hidden</item>
+  </plurals>
+  <string name="side_app_index_reverse_letters">Reverse letter order</string>
+  <string name="side_app_index_reverse_letters_summary">Show index letters from Z to A, with the # group last</string>
+  <string name="side_app_index_appearance_description">Adjust background and card blur</string>
+  <string name="side_app_index_background_blur">@string/appearance_settings_global_background_blur</string>
+  <string name="side_app_index_card_blur">@string/appearance_settings_global_card_background_blur</string>
+  <string name="side_app_index_loading">Loading apps…</string>
+  <string name="side_app_index_empty">No apps to show</string>
+  <string name="side_app_index_load_failed">Couldn’t load apps</string>
+  <string name="side_app_index_profile_app">%1$s (user %2$d)</string>
+</resources>
