@@ -248,7 +248,7 @@ internal class SideAppIndexView(
 
     fun refreshTheme() {
         GlassEffectUtils.applyCardStyle(
-            card, DynamicColorUtils.surfaceContainerHighColor, appearance.cardBlur,
+            card, DynamicColorUtils.surfaceContainerHighestColor, appearance.cardBlur,
             blurRegion = GlassEffectUtils.usesCardRegionBlur(appearance.backgroundBlur, appearance.cardBlur),
             backgroundBlurEnabled = appearance.backgroundBlur,
             overlayOnContent = true,
