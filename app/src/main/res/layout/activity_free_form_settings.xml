@@ -108,28 +108,15 @@
           <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/freeform_settings_mode_title"
-            android:textSize="16sp"
-            android:textStyle="bold" />
-          <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:text="@string/freeform_settings_mode_description"
             android:textColor="?android:textColorSecondary" />
-          <com.google.android.material.textfield.TextInputLayout
-            android:id="@+id/dropdownMenu"
-            style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+          <io.github.lumiagg.gestureevo.settings.ui.SettingsChoiceRow
+            android:id="@+id/windowModeChoice"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp">
-            <AutoCompleteTextView
-              android:id="@+id/dropdownAutoComplete"
-              android:layout_width="match_parent"
-              android:layout_height="wrap_content"
-              android:inputType="none"
-              android:hint="@string/freeform_settings_mode_title" />
-          </com.google.android.material.textfield.TextInputLayout>
+            android:layout_marginTop="8dp"
+            app:settingsRowTitle="@string/freeform_settings_mode_title" />
         </LinearLayout>
       </io.github.lumiagg.gestureevo.settings.ui.SettingsSectionCard>
       <io.github.lumiagg.gestureevo.settings.ui.SettingsSectionCard

@@ -6,8 +6,6 @@ import io.github.lumiagg.gestureevo.drop.DropPreferences.KEY_EXTERNAL_DROP_CARD_
 import io.github.lumiagg.gestureevo.databinding.BottomSheetAppIconOverrideBinding
 import android.os.Bundle
 import android.view.View
-import android.widget.ArrayAdapter
-import android.widget.AutoCompleteTextView
 import android.widget.CompoundButton
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -23,7 +21,7 @@ import io.github.lumiagg.gestureevo.settings.ui.DefaultSelectAPPBottomSheet
 import io.github.lumiagg.gestureevo.settings.ui.SelectAPPCallBack
 import io.github.lumiagg.gestureevo.gesture.ui.GestureFluidAppearance
 import io.github.lumiagg.gestureevo.gesture.ui.GestureFluidConfig
-import io.github.lumiagg.gestureevo.settings.ui.SettingsSwitchRow
+import io.github.lumiagg.gestureevo.settings.ui.SettingsChoiceRow
 import io.github.lumiagg.gestureevo.settings.ui.showColorPickerDialog
 import io.github.lumiagg.gestureevo.sideappindex.SideAppIndexAppearance
 import io.github.lumiagg.gestureevo.utils.DynamicColorUtils
@@ -130,13 +128,12 @@ class AppearanceSettingsActivity : AppCompatActivity() {
             getString(R.string.appearance_settings_pointer_shape_arrow),
         )
         val keys = POINTER_SHAPE_KEYS
-        val adapter = ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, labels)
-        binding.pointerShapeAutoComplete.apply {
-            setAdapter(adapter)
+        binding.pointerShapeChoice.apply {
+            setOptions(labels)
             val savedKey = settingsStore.readKey(KEY_POINTER_SHAPE, POINTER_SHAPE_DOT)
             val index = keys.indexOf(savedKey).takeIf { it >= 0 } ?: 0
-            setText(labels[index], false)
-            setOnItemClickListener { _, _, position, _ ->
+            setSelection(index)
+            setOnChoiceListener { position ->
                 lifecycleScope.launch {
                     settingsStore.saveKey(KEY_POINTER_SHAPE, keys[position])
                 }
@@ -404,14 +401,14 @@ class AppearanceSettingsActivity : AppCompatActivity() {
         val off = getString(R.string.appearance_settings_all_off)
         val mixed = getString(R.string.appearance_settings_partially_on)
 
-        fun bindBulkDropdown(view: AutoCompleteTextView, keys: Set<String>) {
-            view.setAdapter(ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, listOf(on, off)))
-            view.setOnItemClickListener { _, _, position, _ ->
+        fun bindBulkDropdown(view: SettingsChoiceRow, keys: Set<String>) {
+            view.setOptions(listOf(on, off))
+            view.setOnChoiceListener { position ->
                 lifecycleScope.launch { settingsStore.saveBooleanKeys(keys, position == 0) }
             }
         }
-        bindBulkDropdown(binding.globalBackgroundBlurAutoComplete, backgroundSwitches.keys)
-        bindBulkDropdown(binding.globalCardBackgroundBlurAutoComplete, cardSwitches.keys)
+        bindBulkDropdown(binding.globalBackgroundBlurChoice, backgroundSwitches.keys)
+        bindBulkDropdown(binding.globalCardBackgroundBlurChoice, cardSwitches.keys)
 
         switches.forEach { (key, switch) ->
             switch.setOnClickListener {
@@ -427,16 +424,16 @@ class AppearanceSettingsActivity : AppCompatActivity() {
                 binding.externalDropSystemDragBlurRow.visibility =
                     if (binding.externalDropBackgroundBlurSwitch.isChecked) View.VISIBLE else View.GONE
 
-                fun bulkLabel(keys: Set<String>): String {
+                fun showBulkState(row: SettingsChoiceRow, keys: Set<String>) {
                     val enabledCount = keys.count { preferences.readKey(it, false) }
-                    return when (enabledCount) {
-                        0 -> off
-                        keys.size -> on
-                        else -> mixed
+                    when (enabledCount) {
+                        0 -> row.setSelection(1)
+                        keys.size -> row.setSelection(0)
+                        else -> row.setStatus(mixed)
                     }
                 }
-                binding.globalBackgroundBlurAutoComplete.setText(bulkLabel(backgroundSwitches.keys), false)
-                binding.globalCardBackgroundBlurAutoComplete.setText(bulkLabel(cardSwitches.keys), false)
+                showBulkState(binding.globalBackgroundBlurChoice, backgroundSwitches.keys)
+                showBulkState(binding.globalCardBackgroundBlurChoice, cardSwitches.keys)
             }
         }
     }
@@ -457,19 +454,20 @@ class AppearanceSettingsActivity : AppCompatActivity() {
 
     private suspend fun setupIconPackDropdown() {
         val itemsPkg = IconPackRepository(applicationContext).availablePackageNames().toMutableList()
-        val itemsName = ArrayList(itemsPkg.map { appDisplayName(applicationContext, it) })
+        val itemsName = ArrayList(itemsPkg.map { appDisplayName(applicationContext, it) ?: it })
         itemsPkg.add("")
         itemsName.add(getString(R.string.appearance_settings_icon_pack_none))
-        val adapter =
-            ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, itemsName)
-        binding.iconPackAutoComplete.apply {
-            setAdapter(adapter)
+        binding.iconPackChoice.apply {
+            setOptions(itemsName)
             val oldPack = settingsStore.readKey(KEY_ICON_PACK, "")
-            if (oldPack.isNotEmpty()) {
-                setText(appDisplayName(applicationContext, oldPack), false)
+            val index = itemsPkg.indexOf(oldPack)
+            if (index >= 0) {
+                setSelection(index)
+            } else {
+                setStatus(appDisplayName(applicationContext, oldPack) ?: oldPack)
             }
 
-            setOnItemClickListener { _, _, position, _ ->
+            setOnChoiceListener { position ->
                 lifecycleScope.launch {
                     settingsStore.saveKey(KEY_ICON_PACK, itemsPkg[position])
                     IconHelper.initIconConfig(applicationContext, itemsPkg[position])
@@ -499,9 +497,8 @@ class AppearanceSettingsActivity : AppCompatActivity() {
             GestureFluidConfig.Style.CAPSULE.key,
             GestureFluidConfig.Style.ARC.key,
         )
-        val adapter = ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, labels)
-        binding.fluidStyleAutoComplete.apply {
-            setAdapter(adapter)
+        binding.fluidStyleChoice.apply {
+            setOptions(labels)
             val savedKey = GestureFluidConfig.Style.fromKey(
                 settingsStore.readKey(
                     KEY_GESTURE_FLUID_STYLE,
@@ -509,8 +506,8 @@ class AppearanceSettingsActivity : AppCompatActivity() {
                 )
             ).key
             val index = keys.indexOf(savedKey).takeIf { it >= 0 } ?: 0
-            setText(labels[index], false)
-            setOnItemClickListener { _, _, position, _ ->
+            setSelection(index)
+            setOnChoiceListener { position ->
                 lifecycleScope.launch {
                     settingsStore.saveKey(KEY_GESTURE_FLUID_STYLE, keys[position])
                     GestureFluidAppearance.refresh(applicationContext)
@@ -535,13 +532,12 @@ class AppearanceSettingsActivity : AppCompatActivity() {
             getString(R.string.appearance_settings_language_english)
         )
         val tags = listOf("", "zh-CN", "en")
-        val adapter = ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, labels)
-        binding.languageAutoComplete.apply {
-            setAdapter(adapter)
+        binding.languageChoice.apply {
+            setOptions(labels)
             val savedTag = settingsStore.readKey(KEY_APP_LANGUAGE, "")
             val index = tags.indexOf(savedTag).takeIf { it >= 0 } ?: 0
-            setText(labels[index], false)
-            setOnItemClickListener { _, _, position, _ ->
+            setSelection(index)
+            setOnChoiceListener { position ->
                 val tag = tags[position]
                 lifecycleScope.launch {
                     settingsStore.saveKey(KEY_APP_LANGUAGE, tag)
@@ -559,11 +555,11 @@ class AppearanceSettingsActivity : AppCompatActivity() {
     private suspend fun setupDarkThemeDropdown() {
         val modes = AppNightMode.entries
         val labels = modes.map { getString(it.label) }
-        binding.darkThemeAutoComplete.apply {
-            setAdapter(ArrayAdapter(this@AppearanceSettingsActivity, android.R.layout.simple_dropdown_item_1line, labels))
+        binding.darkThemeChoice.apply {
+            setOptions(labels)
             val savedMode = AppNightMode.fromKey(settingsStore.readKey(AppNightMode.KEY, ""))
-            setText(labels[savedMode.ordinal], false)
-            setOnItemClickListener { _, _, position, _ ->
+            setSelection(savedMode.ordinal)
+            setOnChoiceListener { position ->
                 lifecycleScope.launch {
                     val mode = modes[position]
                     settingsStore.saveKey(AppNightMode.KEY, mode.key)
@@ -584,13 +580,12 @@ class AppearanceSettingsActivity : AppCompatActivity() {
             getString(R.string.appearance_settings_color_scheme_pink)
         )
         val keys = mutableListOf("system", "forest", "coral", "ocean", "sunset", "midnight", "pink")
-        val adapter = ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, labels)
-        binding.dynamicColorSchemeAutoComplete.apply {
-            setAdapter(adapter)
+        binding.dynamicColorSchemeChoice.apply {
+            setOptions(labels)
             val savedKey = settingsStore.readKey(KEY_DYNAMIC_COLOR_SCHEME, keys.first())
             val index = keys.indexOf(savedKey).takeIf { it >= 0 } ?: 0
-            setText(labels[index], false)
-            setOnItemClickListener { _, _, position, _ ->
+            setSelection(index)
+            setOnChoiceListener { position ->
                 lifecycleScope.launch {
                     val key = keys.getOrElse(position) { keys.first() }
                     settingsStore.saveKey(KEY_DYNAMIC_COLOR_SCHEME, key)

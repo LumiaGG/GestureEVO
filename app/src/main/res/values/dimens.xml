@@ -4,5 +4,6 @@
     <dimen name="quick_search_motion_offset_medium">56dp</dimen>
     <dimen name="quick_search_motion_offset_large">72dp</dimen>
     <dimen name="settings_card_spacing">8dp</dimen>
+    <dimen name="settings_row_corner_radius">12dp</dimen>
     <dimen name="settings_card_corner_radius">16dp</dimen>
 </resources>

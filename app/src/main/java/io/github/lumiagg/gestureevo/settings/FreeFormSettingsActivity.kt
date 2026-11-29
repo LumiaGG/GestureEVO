@@ -12,8 +12,6 @@ import android.os.Bundle
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
-import android.widget.ArrayAdapter
-import android.widget.AutoCompleteTextView
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -168,9 +166,8 @@ class FreeFormSettingsActivity : AppCompatActivity() {
             getString(R.string.freeform_mode_7_sunshine)
         )
         val itemsCode = arrayOf(-1, 5, 100, 102, 106, 11, -2, MODE_SUNSHINE)
-        val adapter = ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, items)
-        (binding.dropdownMenu.editText as? AutoCompleteTextView)?.apply {
-            setAdapter(adapter)
+        binding.windowModeChoice.apply {
+            setOptions(items.toList())
 
             // Restore saved selection
             val oldCode = if (settingsStore.readKey(KEY_USE_MI_WINDOW, false)) {
@@ -179,9 +176,9 @@ class FreeFormSettingsActivity : AppCompatActivity() {
                 settingsStore.readKey(KEY_FREEFORM_CODE, -1)
             }
             val selectedIndex = itemsCode.indexOf(oldCode).takeIf { it >= 0 } ?: 0
-            setText(items[selectedIndex], false)
+            setSelection(selectedIndex)
 
-            setOnItemClickListener { _, _, position, _ ->
+            setOnChoiceListener { position ->
                 lifecycleScope.launch {
                     val selectedCode = itemsCode[position]
                     settingsStore.edit { preferences ->

@@ -50,20 +50,12 @@
           android:paddingHorizontal="12dp"
           android:paddingTop="4dp"
           android:paddingBottom="12dp">
-          <com.google.android.material.textfield.TextInputLayout
-            android:id="@+id/languageDropdown"
-            style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+          <io.github.lumiagg.gestureevo.settings.ui.SettingsChoiceRow
+            android:id="@+id/languageChoice"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:hint="@string/appearance_settings_language_hint">
-            <AutoCompleteTextView
-              android:id="@+id/languageAutoComplete"
-              android:layout_width="match_parent"
-              android:layout_height="wrap_content"
-              android:inputType="none"
-              android:hint="@string/appearance_settings_language_hint" />
-          </com.google.android.material.textfield.TextInputLayout>
+            app:settingsRowTitle="@string/appearance_settings_language_hint" />
         </LinearLayout>
       </io.github.lumiagg.gestureevo.settings.ui.SettingsSectionCard>
       <io.github.lumiagg.gestureevo.settings.ui.SettingsSectionCard
@@ -81,79 +73,36 @@
           android:paddingHorizontal="12dp"
           android:paddingTop="4dp"
           android:paddingBottom="12dp">
-          <com.google.android.material.textfield.TextInputLayout
-            android:id="@+id/darkThemeDropdown"
-            style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+          <io.github.lumiagg.gestureevo.settings.ui.SettingsChoiceRow
+            android:id="@+id/darkThemeChoice"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:hint="@string/appearance_settings_dark_theme">
-            <AutoCompleteTextView
-              android:id="@+id/darkThemeAutoComplete"
-              android:saveEnabled="false"
-              android:layout_width="match_parent"
-              android:layout_height="wrap_content"
-              android:inputType="none"
-              android:hint="@string/appearance_settings_dark_theme" />
-          </com.google.android.material.textfield.TextInputLayout>
-          <com.google.android.material.textfield.TextInputLayout
-            android:id="@+id/dynamicColorSchemeDropdown"
-            style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+            app:settingsRowTitle="@string/appearance_settings_dark_theme" />
+          <io.github.lumiagg.gestureevo.settings.ui.SettingsChoiceRow
+            android:id="@+id/dynamicColorSchemeChoice"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:hint="@string/appearance_settings_color_scheme_hint">
-            <AutoCompleteTextView
-              android:id="@+id/dynamicColorSchemeAutoComplete"
-              android:layout_width="match_parent"
-              android:layout_height="wrap_content"
-              android:inputType="none"
-              android:hint="@string/appearance_settings_color_scheme_hint" />
-          </com.google.android.material.textfield.TextInputLayout>
-          <com.google.android.material.textfield.TextInputLayout
-            android:id="@+id/globalBackgroundBlurDropdown"
-            style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+            app:settingsRowTitle="@string/appearance_settings_color_scheme_hint" />
+          <io.github.lumiagg.gestureevo.settings.ui.SettingsChoiceRow
+            android:id="@+id/globalBackgroundBlurChoice"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:hint="@string/appearance_settings_global_background_blur">
-            <AutoCompleteTextView
-              android:id="@+id/globalBackgroundBlurAutoComplete"
-              android:saveEnabled="false"
-              android:layout_width="match_parent"
-              android:layout_height="wrap_content"
-              android:inputType="none"
-              android:hint="@string/appearance_settings_global_background_blur" />
-          </com.google.android.material.textfield.TextInputLayout>
-          <com.google.android.material.textfield.TextInputLayout
-            android:id="@+id/globalCardBackgroundBlurDropdown"
-            style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+            app:settingsRowTitle="@string/appearance_settings_global_background_blur" />
+          <io.github.lumiagg.gestureevo.settings.ui.SettingsChoiceRow
+            android:id="@+id/globalCardBackgroundBlurChoice"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:hint="@string/appearance_settings_global_card_background_blur">
-            <AutoCompleteTextView
-              android:id="@+id/globalCardBackgroundBlurAutoComplete"
-              android:saveEnabled="false"
-              android:layout_width="match_parent"
-              android:layout_height="wrap_content"
-              android:inputType="none"
-              android:hint="@string/appearance_settings_global_card_background_blur" />
-          </com.google.android.material.textfield.TextInputLayout>
-          <com.google.android.material.textfield.TextInputLayout
-            android:id="@+id/iconPackDropdown"
-            style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+            app:settingsRowTitle="@string/appearance_settings_global_card_background_blur" />
+          <io.github.lumiagg.gestureevo.settings.ui.SettingsChoiceRow
+            android:id="@+id/iconPackChoice"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:hint="@string/appearance_settings_icon_pack_hint">
-            <AutoCompleteTextView
-              android:id="@+id/iconPackAutoComplete"
-              android:layout_width="match_parent"
-              android:layout_height="wrap_content"
-              android:inputType="none"
-              android:hint="@string/appearance_settings_icon_pack_hint" />
-          </com.google.android.material.textfield.TextInputLayout>
+            app:settingsRowTitle="@string/appearance_settings_icon_pack_hint" />
           <io.github.lumiagg.gestureevo.settings.ui.SettingsNavRow
             android:id="@+id/appIconOverrideButton"
             android:layout_width="match_parent"
@@ -214,6 +163,12 @@
           android:paddingHorizontal="12dp"
           android:paddingTop="4dp"
           android:paddingBottom="12dp">
+          <io.github.lumiagg.gestureevo.settings.ui.SettingsChoiceRow
+            android:id="@+id/pointerShapeChoice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            app:settingsRowTitle="@string/appearance_settings_pointer_shape" />
           <io.github.lumiagg.gestureevo.settings.ui.SettingsNavRow
             android:id="@+id/pointer_color_btn"
             android:layout_width="match_parent"
@@ -222,19 +177,6 @@
             app:settingsRowTitle="@string/appearance_settings_pointer_color"
             app:settingsRowSummary="@string/appearance_settings_pointer_color_summary"
             app:settingsRowSwatch="true" />
-          <com.google.android.material.textfield.TextInputLayout
-            android:id="@+id/pointerShapeDropdown"
-            style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:hint="@string/appearance_settings_pointer_shape">
-            <AutoCompleteTextView
-              android:id="@+id/pointerShapeAutoComplete"
-              android:layout_width="match_parent"
-              android:layout_height="wrap_content"
-              android:inputType="none" />
-          </com.google.android.material.textfield.TextInputLayout>
           <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -622,6 +564,12 @@
           android:paddingHorizontal="12dp"
           android:paddingTop="4dp"
           android:paddingBottom="12dp">
+          <io.github.lumiagg.gestureevo.settings.ui.SettingsChoiceRow
+            android:id="@+id/fluidStyleChoice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            app:settingsRowTitle="@string/appearance_settings_fluid_style" />
           <io.github.lumiagg.gestureevo.settings.ui.SettingsNavRow
             android:id="@+id/fluid_color_btn"
             android:layout_width="match_parent"
@@ -630,20 +578,6 @@
             app:settingsRowTitle="@string/appearance_settings_fluid_color"
             app:settingsRowSummary="@string/appearance_settings_fluid_color_summary"
             app:settingsRowSwatch="true" />
-          <com.google.android.material.textfield.TextInputLayout
-            android:id="@+id/fluidStyleDropdown"
-            style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:hint="@string/appearance_settings_fluid_style">
-            <AutoCompleteTextView
-              android:id="@+id/fluidStyleAutoComplete"
-              android:layout_width="match_parent"
-              android:layout_height="wrap_content"
-              android:inputType="none"
-              android:hint="@string/appearance_settings_fluid_style" />
-          </com.google.android.material.textfield.TextInputLayout>
           <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
