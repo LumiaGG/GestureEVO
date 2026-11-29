@@ -7,6 +7,15 @@ import org.junit.Test
 
 class SideAppIndexTest {
     @Test
+    fun releaseOutsideDismissesOnlyAfterDragging() {
+        val drag = SideAppIndexDrag(0, 20f, 100f, left = true, slop = 8)
+        assertFalse(drag.dismissesOnRelease(20f, 103f, outsideCard = true))
+        drag.move(20f, 140f, overIndex = false)
+        assertFalse(drag.dismissesOnRelease(20f, 140f, outsideCard = false))
+        assertTrue(drag.dismissesOnRelease(20f, 103f, outsideCard = true))
+    }
+
+    @Test
     fun groupEdgeRequiresAnAdditionalPullInTheSameDirection() {
         val pull = AppIndexEdgePull()
         assertEquals('#', APP_INDEX_LETTERS.first())

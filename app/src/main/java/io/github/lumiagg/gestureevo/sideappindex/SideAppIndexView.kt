@@ -323,6 +323,20 @@ internal class SideAppIndexView(
             return true
         }
         if (!directIndexTouch) {
+            if (event.actionMasked == MotionEvent.ACTION_UP && listTouchY != null &&
+                isOutsideCard(event.rawX, event.rawY)
+            ) {
+                val cancel = MotionEvent.obtain(event)
+                try {
+                    cancel.action = MotionEvent.ACTION_CANCEL
+                    observeListSwipe(cancel)
+                    super.dispatchTouchEvent(cancel)
+                } finally {
+                    cancel.recycle()
+                }
+                onDismiss()
+                return true
+            }
             observeListSwipe(event)
             return super.dispatchTouchEvent(event)
         }
@@ -353,6 +367,9 @@ internal class SideAppIndexView(
             abs(event.rawX - start.x) <= slop && abs(event.rawY - start.y) <= slop &&
             !containsScreenPoint(card, event.rawX, event.rawY)
 
+    private fun isOutsideCard(x: Float, y: Float): Boolean =
+        card.isLaidOut && !containsScreenPoint(card, x, y)
+
     fun beginTracking(touch: ScreenTouch) {
         finishTracking()
         tracking = SideAppIndexDrag(touch.pointerId, touch.x, touch.y, left, slop)
@@ -372,10 +389,14 @@ internal class SideAppIndexView(
         if (event.actionMasked != MotionEvent.ACTION_MOVE && event.actionMasked != MotionEvent.ACTION_UP) return false
         val point = ScreenTouch.from(event, pointerIndex)
         if (event.actionMasked == MotionEvent.ACTION_UP) {
+            val dismiss = drag.dismissesOnRelease(point.x, point.y, isOutsideCard(point.x, point.y))
             val selected = rows.apps.getOrNull(rows.highlighted)
                 ?.takeIf { drag.confirms(rows.highlighted, appPositionAt(point.x, point.y)) }
             finishTracking()
-            if (selected != null) onOpen(selected)
+            when {
+                dismiss -> onDismiss()
+                selected != null -> onOpen(selected)
+            }
             return true
         }
         val overIndex = containsScreenPoint(index, point.x, point.y)

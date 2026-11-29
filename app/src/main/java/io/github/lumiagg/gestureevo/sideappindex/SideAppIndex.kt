@@ -44,10 +44,13 @@ internal class SideAppIndexDrag(
 ) {
     var selectingApps = false
         private set
+    private var hasDragged = false
 
     fun move(x: Float, y: Float, overIndex: Boolean): Boolean {
         val inward = if (left) x - startX else startX - x
-        if (!selectingApps && abs(inward) <= slop && abs(y - startY) <= slop) return false
+        val moved = exceedsTouchSlop(x, y)
+        hasDragged = hasDragged || moved
+        if (!selectingApps && !moved) return false
         if (overIndex) {
             selectingApps = false
         } else if (inward > slop) {
@@ -58,4 +61,10 @@ internal class SideAppIndexDrag(
 
     fun confirms(highlightedPosition: Int, releasePosition: Int): Boolean =
         selectingApps && highlightedPosition >= 0 && highlightedPosition == releasePosition
+
+    fun dismissesOnRelease(x: Float, y: Float, outsideCard: Boolean): Boolean =
+        outsideCard && (hasDragged || exceedsTouchSlop(x, y))
+
+    private fun exceedsTouchSlop(x: Float, y: Float): Boolean =
+        abs(x - startX) > slop || abs(y - startY) > slop
 }
