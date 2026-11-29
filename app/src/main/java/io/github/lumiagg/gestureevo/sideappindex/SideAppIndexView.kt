@@ -2,7 +2,6 @@ package io.github.lumiagg.gestureevo.sideappindex
 
 import android.animation.AnimatorSet
 import android.animation.ObjectAnimator
-import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -11,7 +10,6 @@ import android.util.TypedValue
 import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
-import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -61,7 +59,6 @@ internal class SideAppIndexView(
         preventCornerOverlap = false
     }
     private var appearance = SideAppIndexAppearance()
-    private val backdrop = GradientDrawable().apply { alpha = 0 }
     private var transition: AnimatorSet? = null
     private var closing = false
     private val edgeOffset = (if (left) -14 else 14).dp2px
@@ -130,8 +127,6 @@ internal class SideAppIndexView(
     }
 
     init {
-        isFocusableInTouchMode = true
-        background = backdrop
         card.alpha = 0f
         card.translationX = edgeOffset
         ViewCompat.replaceAccessibilityAction(this, AccessibilityActionCompat.ACTION_DISMISS, null) { _, _ ->
@@ -226,16 +221,12 @@ internal class SideAppIndexView(
 
     private fun animatePanel(
         entering: Boolean,
-        onProgress: (Float) -> Unit = {},
+        onProgress: ((Float) -> Unit)? = null,
     ): AnimatorSet {
         transition?.cancel()
-        val fade = ValueAnimator.ofFloat(card.alpha, if (entering) 1f else 0f).apply {
-            addUpdateListener {
-                val alpha = it.animatedValue as Float
-                card.alpha = alpha
-                backdrop.alpha = (255 * alpha).toInt()
-                onProgress(1f - it.animatedFraction)
-            }
+        val fade = ObjectAnimator.ofFloat(card, View.ALPHA, card.alpha, if (entering) 1f else 0f)
+        if (onProgress != null) {
+            fade.addUpdateListener { onProgress(1f - it.animatedFraction) }
         }
         val slide = ObjectAnimator.ofFloat(card, View.TRANSLATION_X, if (entering) 0f else edgeOffset).apply {
             interpolator = if (entering) OvershootInterpolator(1.3f) else FastOutSlowInInterpolator()
@@ -248,13 +239,12 @@ internal class SideAppIndexView(
 
     fun refreshTheme() {
         GlassEffectUtils.applyCardStyle(
-            card, DynamicColorUtils.surfaceContainerHighestColor, appearance.cardBlur,
+            card, DynamicColorUtils.surfaceContainerHighColor, appearance.cardBlur,
             blurRegion = GlassEffectUtils.usesCardRegionBlur(appearance.backgroundBlur, appearance.cardBlur),
             backgroundBlurEnabled = appearance.backgroundBlur,
             overlayOnContent = true,
         )
         GlassEffectUtils.applyFixedGlassChrome(card)
-        backdrop.setColor(appearance.resolveBackgroundColor(DynamicColorUtils.surfaceContainerHighestColor))
         railBackground.setColor(DynamicColorUtils.surfaceContainerHighestColor)
         styleIndexLabel(section, true)
         status.setTextColor(DynamicColorUtils.onSurfaceVariantColor)
@@ -294,14 +284,6 @@ internal class SideAppIndexView(
         transition = null
         finishTracking()
         super.onDetachedFromWindow()
-    }
-
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-            if (!closing && event.action == KeyEvent.ACTION_UP && !event.isCanceled) onDismiss()
-            return true
-        }
-        return super.dispatchKeyEvent(event)
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -384,7 +366,6 @@ internal class SideAppIndexView(
     private fun appAt(point: ScreenTouch): APPModel? = rows.apps.getOrNull(appPositionAt(point.x, point.y))
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        // Empty backdrop space handles dismissal without a pressed drawable.
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> outsideTap = ScreenTouch.from(event)
             MotionEvent.ACTION_MOVE -> {

@@ -46,6 +46,7 @@ internal class SideAppIndexFloating(private val service: GestureService) :
         val params = WindowManager.LayoutParams().apply {
             configureAccessibilityOverlay(
                 flags = WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 title = "GestureEVO:SideAppIndex",
@@ -53,7 +54,6 @@ internal class SideAppIndexFloating(private val service: GestureService) :
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) setFitInsetsTypes(0)
         }
         if (!attachViewSafely(view, params, onAttached = {
-                view.requestFocus()
                 view.doOnPreDraw { if (panel === view) view.playEnter() }
             })
         ) {

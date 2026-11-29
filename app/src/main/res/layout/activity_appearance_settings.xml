@@ -409,14 +409,6 @@
               android:layout_width="wrap_content"
               android:layout_height="wrap_content" />
           </io.github.lumiagg.gestureevo.settings.ui.SettingsSwitchRow>
-          <io.github.lumiagg.gestureevo.settings.ui.SettingsNavRow
-            android:id="@+id/side_app_index_color_btn"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            app:settingsRowTitle="@string/side_app_index_background_color"
-            app:settingsRowSummary="@string/side_app_index_background_color_summary"
-            app:settingsRowSwatch="true" />
         </LinearLayout>
       </io.github.lumiagg.gestureevo.settings.ui.SettingsSectionCard>
       <io.github.lumiagg.gestureevo.settings.ui.SettingsSectionCard

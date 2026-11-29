@@ -1,9 +1,5 @@
 package io.github.lumiagg.gestureevo.settings
 
-import io.github.lumiagg.gestureevo.sideappindex.SideAppIndexAppearance
-import io.github.lumiagg.gestureevo.utils.removeKey
-import kotlinx.coroutines.flow.first
-
 import io.github.lumiagg.gestureevo.drop.DropPreferences.KEY_EXTERNAL_DROP_BACKGROUND_BLUR
 import io.github.lumiagg.gestureevo.drop.DropPreferences.KEY_EXTERNAL_DROP_SYSTEM_DRAG_BLUR
 import io.github.lumiagg.gestureevo.drop.DropPreferences.KEY_EXTERNAL_DROP_CARD_BACKGROUND_BLUR
@@ -27,6 +23,7 @@ import io.github.lumiagg.gestureevo.gesture.ui.GestureFluidAppearance
 import io.github.lumiagg.gestureevo.gesture.ui.GestureFluidConfig
 import io.github.lumiagg.gestureevo.settings.ui.SettingsSwitchRow
 import io.github.lumiagg.gestureevo.settings.ui.showColorPickerDialog
+import io.github.lumiagg.gestureevo.sideappindex.SideAppIndexAppearance
 import io.github.lumiagg.gestureevo.utils.DynamicColorUtils
 import io.github.lumiagg.gestureevo.utils.ToastHelper
 import io.github.lumiagg.gestureevo.utils.app.appDisplayName
@@ -202,7 +199,6 @@ class AppearanceSettingsActivity : AppCompatActivity() {
     private suspend fun refreshColorSwatches() {
         binding.wheelColorBtn.setSwatchColor(resolveWheelBackgroundColor())
         binding.searchColorBtn.setSwatchColor(resolveSearchBackgroundColor())
-        binding.sideAppIndexColorBtn.setSwatchColor(resolveSideAppIndexColor())
         val pointer = settingsStore.readKey(KEY_POINTER_COLOR, 0)
         binding.pointerColorBtn.setSwatchColor(
             if (pointer == 0) DynamicColorUtils.primaryColor else pointer
@@ -493,36 +489,7 @@ class AppearanceSettingsActivity : AppCompatActivity() {
         binding.sideAppIndexCardBlurSwitch.setOnCheckedChangeListener { _, enabled ->
             lifecycleScope.launch { settingsStore.saveKey(SideAppIndexAppearance.CARD_BLUR, enabled) }
         }
-        binding.sideAppIndexColorBtn.setOnClickListener {
-            lifecycleScope.launch {
-                showColorPickerDialog(
-                    activity = this@AppearanceSettingsActivity,
-                    initialColor = resolveSideAppIndexColor(),
-                    enableAlpha = true,
-                    onColorSelected = ::saveSideAppIndexColor,
-                    onColorPreview = {},
-                )
-            }
-        }
-        binding.sideAppIndexColorBtn.setOnLongClickListener {
-            lifecycleScope.launch {
-                settingsStore.removeKey<Int>(SideAppIndexAppearance.BACKGROUND_COLOR)
-                binding.sideAppIndexColorBtn.setSwatchColor(DynamicColorUtils.surfaceContainerHighestColor)
-            }
-            true
-        }
     }
-
-    private fun saveSideAppIndexColor(color: Int) {
-        lifecycleScope.launch {
-            settingsStore.saveKey(SideAppIndexAppearance.BACKGROUND_COLOR, color)
-            binding.sideAppIndexColorBtn.setSwatchColor(color)
-        }
-    }
-
-    private suspend fun resolveSideAppIndexColor(): Int =
-        SideAppIndexAppearance.from(settingsStore.data.first())
-            .resolveBackgroundColor(DynamicColorUtils.surfaceContainerHighestColor)
 
     private suspend fun resolveWheelBackgroundColor(): Int {
         val savedColor = settingsStore.readKey(KEY_WHEEL_BACKGROUND_COLOR, 0)
