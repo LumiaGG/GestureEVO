@@ -1,7 +1,10 @@
 package io.github.lumiagg.gestureevo.sideappindex
 
+import android.os.Build
 import android.view.MotionEvent
 import android.view.WindowManager
+import androidx.annotation.RequiresApi
+import androidx.core.view.doOnPreDraw
 import io.github.lumiagg.gestureevo.db.APPModel
 import io.github.lumiagg.gestureevo.db.getAPPDao
 import io.github.lumiagg.gestureevo.floating.BaseFloatingWindow
@@ -9,18 +12,24 @@ import io.github.lumiagg.gestureevo.gesture.GestureService
 import io.github.lumiagg.gestureevo.gesture.TriggerSide
 import io.github.lumiagg.gestureevo.gesture.config.GestureActionType
 import io.github.lumiagg.gestureevo.utils.ActionProxy
+import io.github.lumiagg.gestureevo.utils.OverlaySurfaceBlur
+import io.github.lumiagg.gestureevo.utils.Rom
 import io.github.lumiagg.gestureevo.utils.ScreenTouch
 import io.github.lumiagg.gestureevo.utils.ioResult
+import io.github.lumiagg.gestureevo.utils.settingsStore
 import io.github.lumiagg.gestureevo.utils.uriBuilder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 internal class SideAppIndexFloating(private val service: GestureService) :
     BaseFloatingWindow(service, service, "SideAppIndex") {
     private var panel: SideAppIndexView? = null
     private var sessionJob: Job? = null
+    private val originOs = Rom.isOriginOS()
 
     fun show(side: String, touch: ScreenTouch?, anchorY: Float? = null) {
         hide()
@@ -36,19 +45,65 @@ internal class SideAppIndexFloating(private val service: GestureService) :
         touch?.let(view::beginTracking)
         val params = WindowManager.LayoutParams().apply {
             configureAccessibilityOverlay(
-                flags = WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-                allowDisplayCutout = false,
+                flags = WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 title = "GestureEVO:SideAppIndex",
             )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) setFitInsetsTypes(0)
         }
         if (!attachViewSafely(view, params, onAttached = { view.requestFocus() })) {
             hide()
             return
         }
+        observeAppearance(scope, view, params)
         scope.launch(Dispatchers.Main.immediate) {
             val apps = ioResult { loadAppsBySection() }
             if (panel === view) view.showApps(apps)
         }
+    }
+
+    private fun observeAppearance(
+        scope: CoroutineScope,
+        view: SideAppIndexView,
+        params: WindowManager.LayoutParams,
+    ) = scope.launch(Dispatchers.Main.immediate) {
+        service.settingsStore.data.map { SideAppIndexAppearance.from(it) }.distinctUntilChanged()
+            .collect { appearance ->
+                val blurChanged = view.backgroundBlurEnabled != appearance.backgroundBlur
+                view.applyAppearance(appearance)
+                if (blurChanged) applyBackgroundBlur(view, params, appearance.backgroundBlur)
+            }
+    }
+
+    private fun applyBackgroundBlur(
+        view: SideAppIndexView,
+        params: WindowManager.LayoutParams,
+        enabled: Boolean,
+    ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val radius = if (enabled) 72 else 0
+        if (originOs || !view.isAttachedToWindow) {
+            view.doOnPreDraw {
+                if (panel !== view || view.backgroundBlurEnabled != enabled) return@doOnPreDraw
+                if (originOs && OverlaySurfaceBlur.apply(view, radius)) {
+                    if (params.blurBehindRadius != 0) applyWindowBlur(view, params, 0)
+                    return@doOnPreDraw
+                }
+                applyWindowBlur(view, params, radius)
+            }
+            return
+        }
+        applyWindowBlur(view, params, radius)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun applyWindowBlur(view: SideAppIndexView, params: WindowManager.LayoutParams, radius: Int) {
+        if (params.blurBehindRadius == radius) return
+        val flag = WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+        params.flags = if (radius > 0) params.flags or flag else params.flags and flag.inv()
+        params.blurBehindRadius = radius
+        updateViewLayoutSafely(view, params)
     }
 
     private suspend fun loadAppsBySection(): Map<Char, List<APPModel>> =

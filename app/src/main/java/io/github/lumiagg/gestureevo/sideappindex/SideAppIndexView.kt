@@ -1,8 +1,11 @@
 package io.github.lumiagg.gestureevo.sideappindex
 
 import android.content.Context
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
 import android.util.TypedValue
+import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
@@ -13,15 +16,20 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.text.TextUtils
+import androidx.core.graphics.Insets
+import androidx.core.view.OneShotPreDrawListener
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnPreDraw
 import androidx.core.widget.TextViewCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.card.MaterialCardView
 import io.github.lumiagg.gestureevo.R
 import io.github.lumiagg.gestureevo.db.APPModel
 import io.github.lumiagg.gestureevo.gesture.ui.RoundImageTextView
 import io.github.lumiagg.gestureevo.utils.DynamicColorUtils
+import io.github.lumiagg.gestureevo.utils.GlassEffectUtils
 import io.github.lumiagg.gestureevo.utils.ScreenTouch
 import io.github.lumiagg.gestureevo.utils.dp2px
 import io.github.lumiagg.gestureevo.utils.icon.bindAppIcon
@@ -35,17 +43,31 @@ internal class SideAppIndexView(
     private val onOpen: (APPModel) -> Unit,
     private val onDismiss: () -> Unit,
 ) : FrameLayout(context) {
-    private val panelBackground = GradientDrawable().apply { cornerRadius = 24.dp2px }
+    private val card = MaterialCardView(ContextThemeWrapper(context, R.style.Theme_GestureEVO)).apply {
+        radius = 24.dp2px
+        isClickable = true
+        useCompatPadding = false
+    }
+    private var appearance = SideAppIndexAppearance()
+    private val backdrop = GradientDrawable().apply {
+        gradientType = GradientDrawable.RADIAL_GRADIENT
+        gradientRadius = 1f
+    }
+    private var safeInsets = Insets.NONE
+    val backgroundBlurEnabled: Boolean get() = appearance.backgroundBlur
+    private val cardLayout = LayoutParams(224.dp2px.toInt(), LayoutParams.MATCH_PARENT,
+        (if (left) Gravity.LEFT else Gravity.RIGHT) or Gravity.TOP)
+    private val railBackground = GradientDrawable().apply { cornerRadius = 18.dp2px }
     private val panel = LinearLayout(context)
     private val index = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(4.dp2px.toInt(), 4.dp2px.toInt(), 4.dp2px.toInt(), 4.dp2px.toInt())
-        background = GradientDrawable().apply { cornerRadius = 18.dp2px }
+        background = railBackground
     }
     private val section = TextView(context).apply {
         textSize = 20f
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(12.dp2px.toInt(), 0, 12.dp2px.toInt(), 0)
+        gravity = Gravity.CENTER
+        minWidth = 34.dp2px.toInt()
         visibility = GONE
     }
     private val layout = LinearLayoutManager(context)
@@ -57,11 +79,10 @@ internal class SideAppIndexView(
     }
     private val status = TextView(context).apply {
         gravity = Gravity.CENTER
-        setTextColor(DynamicColorUtils.onSurfaceColor)
         setText(R.string.side_app_index_loading)
     }
     private var groups: Map<Char, List<APPModel>> = emptyMap()
-    private var availableSections: List<Char> = emptyList()
+    private var availableSections = ""
     private val indexLabels = mutableMapOf<Char, TextView>()
     private val origin = IntArray(2)
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
@@ -71,12 +92,12 @@ internal class SideAppIndexView(
     private var tracking: SideAppIndexDrag? = null
     private var directIndexTouch = false
     private var edgeScroll = 0
-    private var scrollPoint: ScreenTouch? = null
-    private var pendingPoint: ScreenTouch? = null
+    private var trackedAppPoint: ScreenTouch? = null
+    private var pendingHighlight: OneShotPreDrawListener? = null
     private val edgeScrollFrame = object : Runnable {
         override fun run() {
-            val point = scrollPoint ?: return
-            if (tracking == null || !list.canScrollVertically(edgeScroll)) {
+            val point = trackedAppPoint
+            if (point == null || !list.canScrollVertically(edgeScroll)) {
                 stopEdgeScroll()
                 return
             }
@@ -87,19 +108,28 @@ internal class SideAppIndexView(
     }
 
     init {
-        setBackgroundColor(0x26000000)
         isFocusableInTouchMode = true
+        background = backdrop
         setOnClickListener { onDismiss() }
-        panel.isClickable = true
-        panelBackground.setColor(DynamicColorUtils.surfaceContainerHighColor)
-        panel.background = panelBackground
-        panel.elevation = 10.dp2px
+        ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
+            val safe = insets.getInsetsIgnoringVisibility(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            if (safeInsets != safe) {
+                safeInsets = safe
+                requestLayout()
+            }
+            insets
+        }
         panel.setPadding(6.dp2px.toInt(), 6.dp2px.toInt(), 6.dp2px.toInt(), 6.dp2px.toInt())
         val content = FrameLayout(context).apply {
             addView(list, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
-                topMargin = 36.dp2px.toInt()
+                topMargin = 40.dp2px.toInt()
             })
-            addView(section, LayoutParams(LayoutParams.MATCH_PARENT, 36.dp2px.toInt()))
+            addView(section, LayoutParams(LayoutParams.WRAP_CONTENT, 30.dp2px.toInt(), Gravity.TOP or Gravity.START).apply {
+                marginStart = 8.dp2px.toInt()
+                topMargin = 4.dp2px.toInt()
+            })
             addView(status, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         }
         val indexParams = LinearLayout.LayoutParams(36.dp2px.toInt(), LayoutParams.MATCH_PARENT)
@@ -111,14 +141,13 @@ internal class SideAppIndexView(
             panel.addView(content, contentParams)
             panel.addView(index, indexParams)
         }
-        addView(panel, LayoutParams(240.dp2px.toInt(), LayoutParams.MATCH_PARENT,
-            (if (left) Gravity.LEFT else Gravity.RIGHT) or Gravity.TOP))
+        card.addView(panel, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(card, cardLayout)
         for (key in APP_INDEX_LETTERS) {
             val label = TextView(context).apply {
                 text = key.toString()
                 textSize = 12f
                 gravity = Gravity.CENTER
-                setTextColor(DynamicColorUtils.onSurfaceColor)
                 TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 7, 12, 1, TypedValue.COMPLEX_UNIT_SP)
                 setOnClickListener { selectSection(key) }
                 updateIndexLabel(key, this)
@@ -131,39 +160,60 @@ internal class SideAppIndexView(
 
     fun showApps(result: Result<Map<Char, List<APPModel>>>) {
         groups = result.getOrNull().orEmpty()
-        availableSections = APP_INDEX_LETTERS.filter { it in groups }.toList()
+        availableSections = APP_INDEX_LETTERS.filter { it in groups }
         indexLabels.forEach { (key, label) -> updateIndexLabel(key, label) }
         status.visibility = if (groups.isEmpty()) VISIBLE else GONE
         status.setText(if (result.isFailure) R.string.side_app_index_load_failed else R.string.side_app_index_empty)
         availableSections.firstOrNull()?.let(::selectSection)
     }
 
+    fun applyAppearance(value: SideAppIndexAppearance) {
+        if (appearance == value) return
+        appearance = value
+        refreshTheme()
+    }
+
     fun refreshTheme() {
-        panelBackground.setColor(DynamicColorUtils.surfaceContainerHighColor)
-        (index.background as? GradientDrawable)?.setColor(DynamicColorUtils.surfaceContainerColor)
-        section.setTextColor(DynamicColorUtils.primaryColor)
+        GlassEffectUtils.applyCardStyle(
+            card, DynamicColorUtils.surfaceContainerHighColor, appearance.cardBlur,
+            blurRegion = GlassEffectUtils.usesCardRegionBlur(appearance.backgroundBlur, appearance.cardBlur),
+            backgroundBlurEnabled = appearance.backgroundBlur,
+            overlayOnContent = true,
+            glassAlpha = 0.86f,
+        )
+        GlassEffectUtils.applyGlassEdge(card, alpha = 48)
+        if (!appearance.cardBlur) card.cardElevation = 6.dp2px
+        backdrop.colors = intArrayOf(
+            appearance.resolveBackgroundColor(DynamicColorUtils.surfaceContainerHighestColor),
+            Color.TRANSPARENT,
+        )
+        railBackground.setColor(DynamicColorUtils.surfaceContainerColor)
+        styleIndexLabel(section, true)
         status.setTextColor(DynamicColorUtils.onSurfaceColor)
-        indexLabels.values.forEach { it.setTextColor(DynamicColorUtils.onSurfaceColor) }
-        indexLabels[letter]?.let { paintRow(it, true) }
+        indexLabels.forEach { (key, label) -> styleIndexLabel(label, key == letter) }
         for (index in 0 until list.childCount) {
             val row = list.getChildViewHolder(list.getChildAt(index)) as? AppRow ?: continue
-            row.label.setTextColor(DynamicColorUtils.onSurfaceColor)
-            paintRow(row.itemView, row.bindingAdapterPosition == rows.highlighted)
+            styleAppRow(row, row.bindingAdapterPosition == rows.highlighted)
         }
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val height = MeasureSpec.getSize(heightMeasureSpec)
-        val topMargin = minOf(8.dp2px.toInt(), height / 20)
-        val bottomMargin = minOf(64.dp2px.toInt(), height / 6)
+        val safeHeight = (height - safeInsets.top - safeInsets.bottom).coerceAtLeast(0)
+        val topMargin = safeInsets.top.coerceAtMost(height) + minOf(8.dp2px.toInt(), safeHeight / 20)
+        val bottomMargin = safeInsets.bottom.coerceAtMost(height - topMargin) + minOf(64.dp2px.toInt(), safeHeight / 6)
         val availableHeight = height - topMargin - bottomMargin
         val minimumHeight = minOf(360.dp2px.toInt(), availableHeight)
         val maximumHeight = minOf(456.dp2px.toInt(), availableHeight)
-        val panelHeight = (height * 4 / 5).coerceIn(minimumHeight, maximumHeight)
+        val panelHeight = (safeHeight * 4 / 5).coerceIn(minimumHeight, maximumHeight)
         getLocationOnScreen(origin)
         val anchor = anchorY?.minus(origin[1])?.toInt() ?: (height * 0.74f).toInt()
-        (panel.layoutParams as LayoutParams).apply {
-            width = minOf(224.dp2px.toInt(), MeasureSpec.getSize(widthMeasureSpec) * 4 / 5)
+        cardLayout.apply {
+            val safeWidth = (MeasureSpec.getSize(widthMeasureSpec) - safeInsets.left - safeInsets.right)
+                .coerceAtLeast(0)
+            width = minOf(224.dp2px.toInt(), safeWidth * 4 / 5)
+            leftMargin = safeInsets.left
+            rightMargin = safeInsets.right
             this.height = panelHeight
             this.topMargin = (anchor - panelHeight * 2 / 3)
                 .coerceIn(topMargin, height - panelHeight - bottomMargin)
@@ -174,6 +224,16 @@ internal class SideAppIndexView(
     override fun onDetachedFromWindow() {
         finishTracking()
         super.onDetachedFromWindow()
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        if (width == 0 || height == 0) return
+        backdrop.gradientRadius = maxOf(width, height).toFloat()
+        backdrop.setGradientCenter(
+            (card.left + card.right) / (2f * width),
+            (card.top + card.bottom) / (2f * height),
+        )
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -233,11 +293,12 @@ internal class SideAppIndexView(
 
     private fun trackApp(point: ScreenTouch) {
         checkDragEdge(point)
-        pendingPoint = point
+        trackedAppPoint = point
         rows.highlight(appPositionAt(point.x, point.y))
-        if (list.isLayoutRequested) {
-            list.doOnPreDraw {
-                if (pendingPoint === point) rows.highlight(appPositionAt(point.x, point.y))
+        if (list.isLayoutRequested && pendingHighlight == null) {
+            pendingHighlight = list.doOnPreDraw {
+                pendingHighlight = null
+                trackedAppPoint?.let { rows.highlight(appPositionAt(it.x, it.y)) }
             }
         }
         updateEdgeScroll(point)
@@ -255,7 +316,9 @@ internal class SideAppIndexView(
 
     private fun clearTrackedApp() {
         edgePull.reset()
-        pendingPoint = null
+        trackedAppPoint = null
+        pendingHighlight?.removeListener()
+        pendingHighlight = null
         stopEdgeScroll()
         rows.highlight(RecyclerView.NO_POSITION)
     }
@@ -283,12 +346,8 @@ internal class SideAppIndexView(
         list.getLocationOnScreen(origin)
         val localY = point.y - origin[1]
         val edge = minOf(60.dp2px, list.height / 4f)
-        val direction = when {
-            !list.isLaidOut || point.x < origin[0] || point.x >= origin[0] + list.width -> 0
-            localY < edge -> -1
-            localY > list.height - edge -> 1
-            else -> 0
-        }
+        val isOverListColumn = list.isLaidOut && point.x >= origin[0] && point.x < origin[0] + list.width
+        val direction = if (isOverListColumn) listEdgeDirection(localY, edge) else 0
         // The held pointer moves toward the edge. A normal list swipe moves opposite the content.
         pullAtGroupEdge(point.y, direction, minOf(42.dp2px, edge * 0.7f))
     }
@@ -334,15 +393,10 @@ internal class SideAppIndexView(
         val localY = point.y - origin[1]
         val edge = minOf(36.dp2px, list.height / 4f)
         val speed = 5.dp2px.toInt().coerceAtLeast(1)
-        val nextScroll = when {
-            localY < edge -> -speed
-            localY > list.height - edge -> speed
-            else -> 0
-        }
+        val nextScroll = listEdgeDirection(localY, edge) * speed
         if (nextScroll == 0) {
             stopEdgeScroll()
         } else {
-            scrollPoint = point
             if (edgeScroll == 0) postOnAnimation(edgeScrollFrame)
             edgeScroll = nextScroll
         }
@@ -352,7 +406,12 @@ internal class SideAppIndexView(
         if (edgeScroll == 0) return
         removeCallbacks(edgeScrollFrame)
         edgeScroll = 0
-        scrollPoint = null
+    }
+
+    private fun listEdgeDirection(y: Float, edge: Float): Int = when {
+        y < edge -> -1
+        y > list.height - edge -> 1
+        else -> 0
     }
 
     private fun containsScreenPoint(view: View, x: Float, y: Float): Boolean {
@@ -365,9 +424,9 @@ internal class SideAppIndexView(
         val apps = groups[key] ?: return
         if (letter == key) return
         if (tracking != null) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-        indexLabels[letter]?.background = null
+        indexLabels[letter]?.let { styleIndexLabel(it, false) }
         letter = key
-        indexLabels[key]?.let { paintRow(it, true) }
+        indexLabels[key]?.let { styleIndexLabel(it, true) }
         section.text = key.toString()
         section.visibility = VISIBLE
         rows.highlight(RecyclerView.NO_POSITION)
@@ -393,8 +452,8 @@ internal class SideAppIndexView(
             if (highlighted == position) return
             val previous = highlighted
             highlighted = position
-            list.findViewHolderForAdapterPosition(previous)?.itemView?.let { paintRow(it, false) }
-            list.findViewHolderForAdapterPosition(position)?.itemView?.let { paintRow(it, true) }
+            (list.findViewHolderForAdapterPosition(previous) as? AppRow)?.let { styleAppRow(it, false) }
+            (list.findViewHolderForAdapterPosition(position) as? AppRow)?.let { styleAppRow(it, true) }
         }
 
         override fun getItemCount(): Int = apps.size
@@ -429,14 +488,26 @@ internal class SideAppIndexView(
         override fun onBindViewHolder(holder: AppRow, position: Int) {
             val app = apps[position]
             holder.icon.bindAppIcon(iconScope, app.pkgName)
-            holder.label.setTextColor(DynamicColorUtils.onSurfaceColor)
             holder.label.text = if (app.userId == 0) app.name else
                 context.getString(R.string.side_app_index_profile_app, app.name, app.userId)
-            paintRow(holder.itemView, position == highlighted)
+            styleAppRow(holder, position == highlighted)
         }
     }
 
     private class AppRow(row: View, val icon: RoundImageTextView, val label: TextView) : RecyclerView.ViewHolder(row)
+
+    private fun styleAppRow(row: AppRow, selected: Boolean) {
+        row.label.setTextColor(rowTextColor(selected))
+        paintRow(row.itemView, selected)
+    }
+
+    private fun styleIndexLabel(label: TextView, selected: Boolean) {
+        label.setTextColor(rowTextColor(selected))
+        paintRow(label, selected)
+    }
+
+    private fun rowTextColor(selected: Boolean): Int =
+        if (selected) DynamicColorUtils.onSecondaryContainerColor else DynamicColorUtils.onSurfaceColor
 
     private fun paintRow(view: View, selected: Boolean) {
         view.background = if (selected) GradientDrawable().apply {

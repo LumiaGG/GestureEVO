@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="gesture_action_side_app_index">Side app index</string>
+  <string name="side_app_index_background_blur">Side index background blur</string>
+  <string name="side_app_index_card_blur">Side index card blur</string>
+  <string name="side_app_index_background_color">Side index background color</string>
+  <string name="side_app_index_background_color_summary">Tap to adjust the backdrop color and opacity. Touch and hold to restore the default.</string>
   <string name="side_app_index_loading">Loading apps…</string>
   <string name="side_app_index_empty">No launchable apps</string>
   <string name="side_app_index_load_failed">Couldn’t load apps</string>

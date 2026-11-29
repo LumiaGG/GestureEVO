@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="gesture_action_side_app_index">侧边应用索引</string>
+  <string name="side_app_index_background_blur">侧边索引背景模糊</string>
+  <string name="side_app_index_card_blur">侧边索引卡片模糊</string>
+  <string name="side_app_index_background_color">侧边索引背景颜色</string>
+  <string name="side_app_index_background_color_summary">点按调整卡片外遮罩的颜色和透明度，长按恢复默认</string>
   <string name="side_app_index_loading">正在加载应用…</string>
   <string name="side_app_index_empty">没有可启动的应用</string>
   <string name="side_app_index_load_failed">无法加载应用列表</string>

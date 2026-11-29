@@ -263,6 +263,30 @@ object SettingsSearchRegistry {
             keywords = listOf("键盘卡片背景模糊", "键盘卡片模糊", "keyboard card blur")
         ),
         entry(
+            id = "appearance_side_app_index_blur",
+            titleResId = R.string.side_app_index_background_blur,
+            pageTitleResId = R.string.appearance_settings_title,
+            targetActivity = AppearanceSettingsActivity::class.java,
+            targetViewId = R.id.sideAppIndexAppearanceCard,
+            keywords = listOf("侧边应用索引", "side app index")
+        ),
+        entry(
+            id = "appearance_side_app_index_card_blur",
+            titleResId = R.string.side_app_index_card_blur,
+            pageTitleResId = R.string.appearance_settings_title,
+            targetActivity = AppearanceSettingsActivity::class.java,
+            targetViewId = R.id.sideAppIndexAppearanceCard,
+            keywords = listOf("侧边应用索引", "side app index")
+        ),
+        entry(
+            id = "appearance_side_app_index_color",
+            titleResId = R.string.side_app_index_background_color,
+            pageTitleResId = R.string.appearance_settings_title,
+            targetActivity = AppearanceSettingsActivity::class.java,
+            targetViewId = R.id.sideAppIndexAppearanceCard,
+            keywords = listOf("侧边应用索引", "side app index")
+        ),
+        entry(
             id = "appearance_pin_pool_blur",
             titleResId = R.string.appearance_settings_pin_pool_background_blur,
             pageTitleResId = R.string.appearance_settings_title,
