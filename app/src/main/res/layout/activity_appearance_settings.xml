@@ -196,6 +196,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="@string/appearance_settings_pointer_size"
+                android:textColor="?attr/colorOnSurface"
                 android:textStyle="bold" />
               <TextView
                 android:id="@+id/pointerSizeValue"
@@ -208,7 +209,7 @@
               android:layout_height="wrap_content"
               android:layout_marginTop="4dp"
               android:text="@string/appearance_settings_pointer_size_summary"
-              android:textColor="?android:textColorSecondary" />
+              android:textColor="?attr/colorOnSurfaceVariant" />
             <com.google.android.material.slider.Slider
               android:id="@+id/pointerSizeSlider"
               android:layout_width="match_parent"
@@ -597,6 +598,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="@string/appearance_settings_fluid_size"
+                android:textColor="?attr/colorOnSurface"
                 android:textStyle="bold" />
               <TextView
                 android:id="@+id/fluid_size_value"
@@ -609,7 +611,7 @@
               android:layout_height="wrap_content"
               android:layout_marginTop="4dp"
               android:text="@string/appearance_settings_fluid_size_summary"
-              android:textColor="?android:textColorSecondary" />
+              android:textColor="?attr/colorOnSurfaceVariant" />
             <com.google.android.material.slider.Slider
               android:id="@+id/fluid_size_slider"
               android:layout_width="match_parent"
@@ -638,6 +640,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="@string/appearance_settings_fluid_stroke"
+                android:textColor="?attr/colorOnSurface"
                 android:textStyle="bold" />
               <TextView
                 android:id="@+id/fluid_stroke_value"
@@ -650,7 +653,7 @@
               android:layout_height="wrap_content"
               android:layout_marginTop="4dp"
               android:text="@string/appearance_settings_fluid_stroke_summary"
-              android:textColor="?android:textColorSecondary" />
+              android:textColor="?attr/colorOnSurfaceVariant" />
             <com.google.android.material.slider.Slider
               android:id="@+id/fluid_stroke_slider"
               android:layout_width="match_parent"
