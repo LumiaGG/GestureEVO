@@ -1,6 +1,6 @@
 package io.github.lumiagg.gestureevo.gesture.ui
 
-import io.github.lumiagg.gestureevo.sideappindex.SideAppIndexTouch
+import io.github.lumiagg.gestureevo.utils.ScreenTouch
 
 import io.github.lumiagg.gestureevo.databinding.GestureActionConfigPromptViewBinding
 import android.annotation.SuppressLint
@@ -325,19 +325,18 @@ class MainActionView : ActionView {
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         val handoff = nativeTouchHandoff
         if (handoff != null) {
-            val ended = nativeTouchEnded(event)
+            nativeTouch = nativeTouch?.update(event)
             handoff(event)
-            if (ended) cancelNativeTouchHandoff()
+            if (nativeTouch == null) cancelNativeTouchHandoff()
             return true
         }
         if (!capturesNativeWheelTouch || workMode != WorkMode.ACTIVE || isConfigMode) {
             return super.dispatchTouchEvent(event)
         }
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            nativeTouch = SideAppIndexTouch.from(event, 0)
+        nativeTouch = if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            ScreenTouch.from(event)
         } else {
-            val index = nativeTouch?.let { event.findPointerIndex(it.pointerId) } ?: -1
-            nativeTouch = if (nativeTouchEnded(event) || index < 0) null else SideAppIndexTouch.from(event, index)
+            nativeTouch?.update(event)
         }
         isCancellingNativeTouch = event.actionMasked == MotionEvent.ACTION_CANCEL
         try {
@@ -348,16 +347,11 @@ class MainActionView : ActionView {
     }
 
     internal var capturesNativeWheelTouch = false
-    internal var nativeTouch: SideAppIndexTouch? = null
+    internal var nativeTouch: ScreenTouch? = null
         private set
     internal var isCancellingNativeTouch = false
         private set
     private var nativeTouchHandoff: ((MotionEvent) -> Unit)? = null
-
-    private fun nativeTouchEnded(event: MotionEvent): Boolean =
-        event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL ||
-            (event.actionMasked == MotionEvent.ACTION_POINTER_UP &&
-                event.getPointerId(event.actionIndex) == nativeTouch?.pointerId)
 
     internal fun holdNativeTouch(forward: (MotionEvent) -> Unit) {
         nativeTouchHandoff = forward

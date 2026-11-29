@@ -43,7 +43,7 @@ import io.github.lumiagg.gestureevo.settings.ActionViewSettingsActivity.Companio
 import io.github.lumiagg.gestureevo.settings.ActionViewSettingsActivity.Companion.KEY_SELECTED_HINT_ICON
 import io.github.lumiagg.gestureevo.settings.AppearanceSettingsActivity.Companion.KEY_WHEEL_BACKGROUND_BLUR
 import io.github.lumiagg.gestureevo.settings.GestureAddActionActivity
-import io.github.lumiagg.gestureevo.sideappindex.SideAppIndexTouch
+import io.github.lumiagg.gestureevo.utils.ScreenTouch
 import io.github.lumiagg.gestureevo.sideappindex.sideAppIndexOpensImmediately
 import io.github.lumiagg.gestureevo.utils.ActionProxy
 import io.github.lumiagg.gestureevo.utils.GestureActionLink
@@ -63,21 +63,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class GestureMainFloating private constructor(
+internal class GestureMainFloating(
     private val context: GestureService,
-    private val sideAppIndexHandoff: SideAppIndexHandoff?,
-) :
-    BaseFloatingWindow(context, context, TAG) {
-    constructor(context: GestureService) : this(context, null)
-
-    internal constructor(
-        context: GestureService,
-        openSideAppIndex: (TriggerSide.Point, Boolean, SideAppIndexTouch?) -> Unit,
-        forwardSideAppIndexTouch: (MotionEvent) -> Unit,
-    ) : this(context, SideAppIndexHandoff(openSideAppIndex, forwardSideAppIndexTouch))
-
-    private class SideAppIndexHandoff(
-        val open: (TriggerSide.Point, Boolean, SideAppIndexTouch?) -> Unit,
+    private val sideAppIndexHandoff: SideAppIndexHandoff? = null,
+) : BaseFloatingWindow(context, context, TAG) {
+    class SideAppIndexHandoff(
+        val open: (TriggerSide.Point, Boolean, ScreenTouch?) -> Unit,
         val forward: (MotionEvent) -> Unit,
     )
 
@@ -336,15 +327,7 @@ class GestureMainFloating private constructor(
 
                 fun execute(link: String?) {
                     val anchor = actionViewAnchor()
-                    if (link.toGestureActionType() == GestureActionType.SIDE_APP_INDEX) {
-                        if (actionView.isCancellingNativeTouch || cancellingTriggerTouch) return
-                        if (sideAppIndexHandoff != null && sideAppIndexOpensImmediately(link)) {
-                            val nativeTouch = actionView.nativeTouch.takeUnless { isUp }
-                            if (nativeTouch != null) actionView.holdNativeTouch(sideAppIndexHandoff.forward)
-                            sideAppIndexHandoff.open(anchor, isUp, nativeTouch)
-                            return
-                        }
-                    }
+                    if (handleSideAppIndex(link, anchor, isUp)) return
                     val triggerTag = sourceTriggerTag
                     val keepBackgroundBlur = backgroundBlurActive && isSearchActionLink(link)
                     if (keepBackgroundBlur) {
@@ -588,6 +571,17 @@ class GestureMainFloating private constructor(
         } finally {
             cancellingTriggerTouch = false
         }
+    }
+
+    private fun handleSideAppIndex(link: String?, anchor: TriggerSide.Point, isUp: Boolean): Boolean {
+        if (link.toGestureActionType() != GestureActionType.SIDE_APP_INDEX) return false
+        if (actionView.isCancellingNativeTouch || cancellingTriggerTouch) return true
+        val handoff = sideAppIndexHandoff ?: return false
+        if (!sideAppIndexOpensImmediately(link)) return false
+        val touch = actionView.nativeTouch.takeUnless { isUp }
+        if (touch != null) actionView.holdNativeTouch(handoff.forward)
+        handoff.open(anchor, isUp, touch)
+        return true
     }
 
     fun destroy() = context.postOnMain {

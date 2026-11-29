@@ -22,6 +22,7 @@ import io.github.lumiagg.gestureevo.R
 import io.github.lumiagg.gestureevo.db.APPModel
 import io.github.lumiagg.gestureevo.gesture.ui.RoundImageTextView
 import io.github.lumiagg.gestureevo.utils.DynamicColorUtils
+import io.github.lumiagg.gestureevo.utils.ScreenTouch
 import io.github.lumiagg.gestureevo.utils.dp2px
 import io.github.lumiagg.gestureevo.utils.icon.bindAppIcon
 import kotlinx.coroutines.CoroutineScope
@@ -60,6 +61,7 @@ internal class SideAppIndexView(
         setText(R.string.side_app_index_loading)
     }
     private var groups: Map<Char, List<APPModel>> = emptyMap()
+    private var availableSections: List<Char> = emptyList()
     private val indexLabels = mutableMapOf<Char, TextView>()
     private val origin = IntArray(2)
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
@@ -69,8 +71,8 @@ internal class SideAppIndexView(
     private var tracking: SideAppIndexDrag? = null
     private var directIndexTouch = false
     private var edgeScroll = 0
-    private var scrollPoint: SideAppIndexTouch? = null
-    private var pendingPoint: SideAppIndexTouch? = null
+    private var scrollPoint: ScreenTouch? = null
+    private var pendingPoint: ScreenTouch? = null
     private val edgeScrollFrame = object : Runnable {
         override fun run() {
             val point = scrollPoint ?: return
@@ -119,7 +121,7 @@ internal class SideAppIndexView(
                 setTextColor(DynamicColorUtils.onSurfaceColor)
                 TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 7, 12, 1, TypedValue.COMPLEX_UNIT_SP)
                 setOnClickListener { selectSection(key) }
-                setIndexLabelEnabled(false)
+                updateIndexLabel(key, this)
             }
             indexLabels[key] = label
             index.addView(label, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
@@ -127,16 +129,13 @@ internal class SideAppIndexView(
         refreshTheme()
     }
 
-    fun showApps(apps: List<APPModel>?, loadFailed: Boolean = false) {
-        groups = apps.orEmpty().groupBy { appIndexLetter(it.name, it.pinyinFK) }
-        indexLabels.forEach { (key, label) ->
-            label.isEnabled = key in groups
-            label.visibility = if (key == '#' || label.isEnabled) VISIBLE else GONE
-            label.alpha = if (label.isEnabled) 1f else 0.45f
-        }
+    fun showApps(result: Result<Map<Char, List<APPModel>>>) {
+        groups = result.getOrNull().orEmpty()
+        availableSections = APP_INDEX_LETTERS.filter { it in groups }.toList()
+        indexLabels.forEach { (key, label) -> updateIndexLabel(key, label) }
         status.visibility = if (groups.isEmpty()) VISIBLE else GONE
-        status.setText(if (loadFailed) R.string.side_app_index_load_failed else R.string.side_app_index_empty)
-        groups.keys.firstOrNull()?.let(::selectSection)
+        status.setText(if (result.isFailure) R.string.side_app_index_load_failed else R.string.side_app_index_empty)
+        availableSections.firstOrNull()?.let(::selectSection)
     }
 
     fun refreshTheme() {
@@ -155,14 +154,19 @@ internal class SideAppIndexView(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val height = MeasureSpec.getSize(heightMeasureSpec)
-        val margin = 8.dp2px.toInt()
-        val panelHeight = minOf(456.dp2px.toInt(), height * 4 / 5)
+        val topMargin = minOf(8.dp2px.toInt(), height / 20)
+        val bottomMargin = minOf(64.dp2px.toInt(), height / 6)
+        val availableHeight = height - topMargin - bottomMargin
+        val minimumHeight = minOf(360.dp2px.toInt(), availableHeight)
+        val maximumHeight = minOf(456.dp2px.toInt(), availableHeight)
+        val panelHeight = (height * 4 / 5).coerceIn(minimumHeight, maximumHeight)
         getLocationOnScreen(origin)
         val anchor = anchorY?.minus(origin[1])?.toInt() ?: (height * 0.74f).toInt()
         (panel.layoutParams as LayoutParams).apply {
             width = minOf(224.dp2px.toInt(), MeasureSpec.getSize(widthMeasureSpec) * 4 / 5)
             this.height = panelHeight
-            topMargin = (anchor - panelHeight * 2 / 3).coerceIn(margin, (height - panelHeight - margin).coerceAtLeast(margin))
+            this.topMargin = (anchor - panelHeight * 2 / 3)
+                .coerceIn(topMargin, height - panelHeight - bottomMargin)
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
@@ -184,7 +188,7 @@ internal class SideAppIndexView(
         if (tracking != null && !directIndexTouch) return true
         if (event.actionMasked == MotionEvent.ACTION_DOWN && containsScreenPoint(index, event.rawX, event.rawY)) {
             directIndexTouch = true
-            beginTracking(event.getPointerId(0), event.rawX, event.rawY)
+            beginTracking(ScreenTouch.from(event))
             updateIndex(event.rawY)
             return true
         }
@@ -196,9 +200,9 @@ internal class SideAppIndexView(
         return true
     }
 
-    fun beginTracking(pointerId: Int, screenX: Float, screenY: Float) {
+    fun beginTracking(touch: ScreenTouch) {
         finishTracking()
-        tracking = SideAppIndexDrag(pointerId, screenX, screenY, left, slop)
+        tracking = SideAppIndexDrag(touch.pointerId, touch.x, touch.y, left, slop)
     }
 
     /** Returns true when the original finger has released or tracking was cancelled. */
@@ -213,7 +217,7 @@ internal class SideAppIndexView(
             return true
         }
         if (event.actionMasked != MotionEvent.ACTION_MOVE && event.actionMasked != MotionEvent.ACTION_UP) return false
-        val point = SideAppIndexTouch.from(event, pointerIndex)
+        val point = ScreenTouch.from(event, pointerIndex)
         if (event.actionMasked == MotionEvent.ACTION_UP) {
             val selected = rows.apps.getOrNull(rows.highlighted)
                 ?.takeIf { drag.confirms(rows.highlighted, appPositionAt(point.x, point.y)) }
@@ -222,30 +226,34 @@ internal class SideAppIndexView(
             return true
         }
         val overIndex = containsScreenPoint(index, point.x, point.y)
-        if (drag.move(point.x, point.y, overIndex)) {
-            if (drag.selectingApps) {
-                checkDragEdge(point)
-                pendingPoint = point
-                rows.highlight(appPositionAt(point.x, point.y))
-                if (list.isLayoutRequested) list.doOnPreDraw {
-                    if (tracking === drag && drag.selectingApps && pendingPoint === point) {
-                        rows.highlight(appPositionAt(point.x, point.y))
-                    }
-                }
-                updateEdgeScroll(point)
-            } else {
-                edgePull.reset()
-                pendingPoint = null
-                stopEdgeScroll()
-                rows.highlight(RecyclerView.NO_POSITION)
-                updateIndex(point.y)
+        if (!drag.move(point.x, point.y, overIndex)) return false
+        if (drag.selectingApps) trackApp(point) else trackIndex(point.y)
+        return false
+    }
+
+    private fun trackApp(point: ScreenTouch) {
+        checkDragEdge(point)
+        pendingPoint = point
+        rows.highlight(appPositionAt(point.x, point.y))
+        if (list.isLayoutRequested) {
+            list.doOnPreDraw {
+                if (pendingPoint === point) rows.highlight(appPositionAt(point.x, point.y))
             }
         }
-        return false
+        updateEdgeScroll(point)
+    }
+
+    private fun trackIndex(y: Float) {
+        clearTrackedApp()
+        updateIndex(y)
     }
 
     private fun finishTracking() {
         tracking = null
+        clearTrackedApp()
+    }
+
+    private fun clearTrackedApp() {
         edgePull.reset()
         pendingPoint = null
         stopEdgeScroll()
@@ -271,7 +279,7 @@ internal class SideAppIndexView(
         }
     }
 
-    private fun checkDragEdge(point: SideAppIndexTouch) {
+    private fun checkDragEdge(point: ScreenTouch) {
         list.getLocationOnScreen(origin)
         val localY = point.y - origin[1]
         val edge = minOf(60.dp2px, list.height / 4f)
@@ -291,8 +299,7 @@ internal class SideAppIndexView(
             edgePull.reset()
             return
         }
-        val available = groups.keys.toList()
-        val next = available.getOrNull(available.indexOf(current) + direction) ?: return
+        val next = availableSections.getOrNull(availableSections.indexOf(current) + direction) ?: return
         if (edgePull.update(y, direction, threshold)) {
             selectSection(next, fromEnd = direction < 0)
         }
@@ -319,7 +326,7 @@ internal class SideAppIndexView(
         return row?.let(list::getChildAdapterPosition) ?: RecyclerView.NO_POSITION
     }
 
-    private fun updateEdgeScroll(point: SideAppIndexTouch) {
+    private fun updateEdgeScroll(point: ScreenTouch) {
         if (!containsScreenPoint(list, point.x, point.y)) {
             stopEdgeScroll()
             return
@@ -357,8 +364,10 @@ internal class SideAppIndexView(
     private fun selectSection(key: Char, fromEnd: Boolean = false) {
         val apps = groups[key] ?: return
         if (letter == key) return
-        if (letter != key && tracking != null) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-        highlightSection(key)
+        if (tracking != null) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        indexLabels[letter]?.background = null
+        letter = key
+        indexLabels[key]?.let { paintRow(it, true) }
         section.text = key.toString()
         section.visibility = VISIBLE
         rows.highlight(RecyclerView.NO_POSITION)
@@ -368,16 +377,11 @@ internal class SideAppIndexView(
         else layout.scrollToPositionWithOffset(0, 0)
     }
 
-    private fun highlightSection(key: Char?) {
-        if (letter == key) return
-        indexLabels[letter]?.background = null
-        letter = key
-        indexLabels[key]?.let { paintRow(it, true) }
-    }
-
-    private fun TextView.setIndexLabelEnabled(enabled: Boolean) {
-        isEnabled = enabled
-        visibility = if (enabled) VISIBLE else GONE
+    private fun updateIndexLabel(key: Char, label: TextView) {
+        val enabled = key in groups
+        label.isEnabled = enabled
+        label.visibility = if (key == '#' || enabled) VISIBLE else GONE
+        label.alpha = if (enabled) 1f else 0.45f
     }
 
     private inner class AppRows : RecyclerView.Adapter<AppRow>() {

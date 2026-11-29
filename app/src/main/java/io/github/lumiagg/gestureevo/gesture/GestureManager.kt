@@ -46,7 +46,8 @@ import io.github.lumiagg.gestureevo.settings.ActionViewSettingsActivity.Companio
 import io.github.lumiagg.gestureevo.pointer.radar.LinkRadarPreferences
 import io.github.lumiagg.gestureevo.settings.guide.GuidePreviewSession
 import io.github.lumiagg.gestureevo.sideappindex.SideAppIndexFloating
-import io.github.lumiagg.gestureevo.sideappindex.SideAppIndexTouch
+import io.github.lumiagg.gestureevo.utils.ScreenTouch
+import io.github.lumiagg.gestureevo.utils.endsTouchStream
 import io.github.lumiagg.gestureevo.sideappindex.sideAppIndexOpensImmediately
 import io.github.lumiagg.gestureevo.utils.ActionProxy
 import io.github.lumiagg.gestureevo.utils.CurrentPackageProvider
@@ -74,17 +75,21 @@ class GestureManager(
         val view: TriggerView,
         val downTime: Long,
         val side: String,
-        val point: SideAppIndexTouch,
-    )
+        val point: ScreenTouch,
+    ) {
+        fun matches(source: TriggerView, event: MotionEvent): Boolean =
+            view === source && downTime == event.downTime
+    }
     private var triggerTouch: TriggerTouch? = null
     private var sideIndexTouch: TriggerTouch? = null
     private var wheelOpenedSideIndex = false
     private val actionViewFloatingLazy = lazy {
-        GestureMainFloating(gestureService, { anchor, isUp, nativeTouch ->
-            wheelOpenedSideIndex = true
-            val touch = triggerTouch.takeIf { !isUp && nativeTouch == null }
-            openSideAppIndex(anchor.side(), touch, nativeTouch, anchor.y)
-        }, { event -> sideAppIndex.value.handleForwardedTouch(event) })
+        GestureMainFloating(
+            gestureService,
+            GestureMainFloating.SideAppIndexHandoff(::openSideAppIndexFromWheel) {
+                sideAppIndex.value.handleForwardedTouch(it)
+            },
+        )
     }
     private val actionViewFloating: GestureMainFloating
         get() = actionViewFloatingLazy.value
@@ -611,10 +616,10 @@ class GestureManager(
             }
 
             private fun forwardSideIndexTouch(owned: TriggerTouch, view: TriggerView, event: MotionEvent) {
-                if (owned.view !== view || owned.downTime != event.downTime) return
+                if (!owned.matches(view, event)) return
                 actionExecuted = true
                 sideAppIndex.value.handleForwardedTouch(event)
-                if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                if (event.endsTouchStream) {
                     sideIndexTouch = null
                     triggerTouch = null
                 }
@@ -625,32 +630,29 @@ class GestureManager(
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             triggerTouch = TriggerTouch(
                 view, event.downTime, view.screenAnchor().side(),
-                SideAppIndexTouch.from(event, 0),
+                ScreenTouch.from(event),
             )
             return
         }
-        val touch = triggerTouch ?: return
-        if (touch.view !== view || touch.downTime != event.downTime) return
-        val index = event.findPointerIndex(touch.point.pointerId)
-        triggerTouch = if (index < 0 || event.actionMasked == MotionEvent.ACTION_CANCEL ||
-            event.actionMasked == MotionEvent.ACTION_UP ||
-            (event.actionMasked == MotionEvent.ACTION_POINTER_UP && index == event.actionIndex)
-        ) {
-            null
-        } else {
-            touch.copy(point = SideAppIndexTouch.from(event, index))
-        }
+        val touch = triggerTouch?.takeIf { it.matches(view, event) } ?: return
+        triggerTouch = touch.point.update(event)?.let { touch.copy(point = it) }
     }
 
     private fun openSideAppIndex(
         side: String,
         touch: TriggerTouch?,
-        nativeTouch: SideAppIndexTouch? = null,
+        nativeTouch: ScreenTouch? = null,
         anchorY: Float? = null,
     ) {
         sideIndexTouch = touch
         if (gestureFeedbackFloatingLazy.isInitialized()) gestureFeedbackFloating.forceHide()
         sideAppIndex.value.show(touch?.side ?: side, touch?.point ?: nativeTouch, anchorY)
+    }
+
+    private fun openSideAppIndexFromWheel(anchor: TriggerSide.Point, isUp: Boolean, nativeTouch: ScreenTouch?) {
+        wheelOpenedSideIndex = true
+        val touch = triggerTouch.takeIf { !isUp && nativeTouch == null }
+        openSideAppIndex(anchor.side(), touch, nativeTouch, anchor.y)
     }
 
     private fun hideSideAppIndex() {
