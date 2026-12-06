@@ -99,6 +99,34 @@ class ForegroundPackageTrackerTest {
         } finally { scope.cancel() }
     }
 
+    @Test fun launcherEventKeepsWindowConfirmedAppUntilTheDesktopActuallyAppears() = runBlocking {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        var window = app
+        val tracker = ForegroundPackageTracker(scope, { window })
+        try {
+            tracker.onWindowsChanged()
+            tracker.onWindowStateChanged(home, requiresWindowConfirmation = true)
+            tracker.onWindowsChanged()
+            assertActions(tracker, listOf("back"))
+
+            window = home
+            tracker.onWindowsChanged()
+            assertActions(tracker, listOf("lock"))
+        } finally { scope.cancel() }
+    }
+
+    @Test fun launcherEventPublishesImmediatelyWhenTheWindowAlreadyShowsDesktop() = runBlocking {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        var window = app
+        val tracker = ForegroundPackageTracker(scope, { window })
+        try {
+            tracker.onWindowsChanged()
+            window = home
+            tracker.onWindowStateChanged(home, requiresWindowConfirmation = true)
+            assertActions(tracker, listOf("lock"))
+        } finally { scope.cancel() }
+    }
+
     @Test fun confirmationCanCorrectAnActivityEventThatNeverBecomesVisible() = runBlocking {
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val tracker = ForegroundPackageTracker(scope, { home }, confirmationDelayMs = 1)

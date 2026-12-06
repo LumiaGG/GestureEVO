@@ -21,16 +21,30 @@ internal class ForegroundPackageTracker(
     val currentPackage: StateFlow<String?> = current.asStateFlow()
     private var confirmationJob: Job? = null
     private var previousPackageAwaitingConfirmation: String? = null
+    private var currentConfirmedByWindows = false
+    private var pendingWindowConfirmation: String? = null
 
     @Synchronized
-    fun onWindowStateChanged(trustedPackage: String?) {
+    fun onWindowStateChanged(trustedPackage: String?, requiresWindowConfirmation: Boolean = false) {
         // Activity events can arrive before the application window tree catches up.
         if (trustedPackage == null) {
             onWindowsChanged()
             return
         }
         if (trustedPackage == current.value && previousPackageAwaitingConfirmation != null) return
+        if (requiresWindowConfirmation && currentConfirmedByWindows && trustedPackage != current.value) {
+            if (pendingWindowConfirmation == trustedPackage) return
+            // A launcher event can arrive while a different application still owns the window.
+            previousPackageAwaitingConfirmation = null
+            pendingWindowConfirmation = trustedPackage
+            onResolution("window_state_event", "launcher_awaiting_confirmation", trustedPackage, current.value)
+            refresh("window_state_event")
+            scheduleConfirmation()
+            return
+        }
+        pendingWindowConfirmation = null
         previousPackageAwaitingConfirmation = current.value?.takeIf { it != trustedPackage }
+        if (trustedPackage != current.value) currentConfirmedByWindows = false
         publish(trustedPackage, "window_state_event")
         scheduleConfirmation()
     }
@@ -39,7 +53,7 @@ internal class ForegroundPackageTracker(
     fun onWindowsChanged() {
         // Window-list events often have neither packageName nor className.
         refresh("window_list_event")
-        if (previousPackageAwaitingConfirmation == null) scheduleConfirmation()
+        if (previousPackageAwaitingConfirmation == null && pendingWindowConfirmation == null) scheduleConfirmation()
     }
 
     @Synchronized
@@ -53,6 +67,8 @@ internal class ForegroundPackageTracker(
             onResolution(source, "stale_window_ignored", current.value, resolved)
         } else {
             previousPackageAwaitingConfirmation = null
+            if (resolved != current.value) pendingWindowConfirmation = null
+            currentConfirmedByWindows = true
             publish(resolved, source)
         }
         return current.value
@@ -70,6 +86,8 @@ internal class ForegroundPackageTracker(
         confirmationJob?.cancel()
         confirmationJob = null
         previousPackageAwaitingConfirmation = null
+        pendingWindowConfirmation = null
+        currentConfirmedByWindows = false
         current.value = null
     }
 
@@ -80,6 +98,7 @@ internal class ForegroundPackageTracker(
             synchronized(this@ForegroundPackageTracker) {
                 ensureActive()
                 previousPackageAwaitingConfirmation = null
+                pendingWindowConfirmation = null
                 refresh("confirmation")
             }
         }
