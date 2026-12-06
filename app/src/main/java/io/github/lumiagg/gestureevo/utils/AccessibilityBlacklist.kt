@@ -30,7 +30,10 @@ internal object AccessibilityBlacklist {
                     blockedPackages = null
                     AppLogger.event(LogModule.SERVICE, "accessibility_blacklist_read_failed", LogLevel.WARN)
                 }
-                .collect { blockedPackages = it.toSet() }
+                .collect {
+                    blockedPackages = it.toSet()
+                    AppLogger.event(LogModule.SERVICE, "accessibility_blacklist_loaded", fields = mapOf("count" to it.size))
+                }
         }
     }
 
@@ -46,19 +49,25 @@ internal object AccessibilityBlacklist {
         return packageName in blocked
     }
 
-    fun isGestureBlocked(packageName: String?): Boolean {
+    fun isGestureBlocked(packageName: String?, gestureType: String): Boolean {
         val blocked = blockedPackages
-        if (blocked?.isEmpty() == true) return false
-        val reason = if (blocked == null) {
-            "policy_unavailable"
-        } else {
-            when {
-                packageName.isNullOrBlank() -> "target_unresolved"
-                packageName in blocked -> "package_blocked"
-                else -> return false
-            }
+        val denialReason = when {
+            blocked == null -> "policy_unavailable"
+            blocked.isEmpty() -> null
+            packageName.isNullOrBlank() -> "target_unresolved"
+            packageName in blocked -> "package_blocked"
+            else -> null
         }
-        AppLogger.event(LogModule.SERVICE, "accessibility_gesture_blocked", fields = mapOf("reason" to reason))
-        return true
+        val denied = denialReason != null
+        if (denied || AppLogger.detailed) {
+            val reason = denialReason ?: if (blocked?.isEmpty() == true) "empty_blacklist" else "package_not_listed"
+            AppLogger.event(
+                LogModule.SERVICE,
+                if (denied) "accessibility_gesture_blocked" else "accessibility_gesture_allowed",
+                if (denied) LogLevel.INFO else LogLevel.DEBUG,
+                fields = mapOf("type" to gestureType, "package" to packageName, "count" to blocked?.size, "reason" to reason),
+            )
+        }
+        return denied
     }
 }

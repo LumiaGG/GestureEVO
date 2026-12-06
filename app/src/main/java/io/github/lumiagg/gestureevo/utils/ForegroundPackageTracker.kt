@@ -14,6 +14,8 @@ internal class ForegroundPackageTracker(
     private val scope: CoroutineScope,
     private val resolvePackage: () -> String?,
     private val confirmationDelayMs: Long = 500L,
+    private val onResolution: (source: String, reason: String, current: String?, previous: String?) -> Unit =
+        { _, _, _, _ -> },
 ) {
     private val current = MutableStateFlow<String?>(null)
     val currentPackage: StateFlow<String?> = current.asStateFlow()
@@ -29,25 +31,38 @@ internal class ForegroundPackageTracker(
         }
         if (trustedPackage == current.value && previousPackageAwaitingConfirmation != null) return
         previousPackageAwaitingConfirmation = current.value?.takeIf { it != trustedPackage }
-        current.value = trustedPackage
+        publish(trustedPackage, "window_state_event")
         scheduleConfirmation()
     }
 
     @Synchronized
     fun onWindowsChanged() {
         // Window-list events often have neither packageName nor className.
-        refresh()
+        refresh("window_list_event")
         if (previousPackageAwaitingConfirmation == null) scheduleConfirmation()
     }
 
     @Synchronized
-    fun refresh(): String? {
-        val resolved = resolvePackage() ?: return current.value
-        if (resolved != previousPackageAwaitingConfirmation) {
+    fun refresh(): String? = refresh("explicit_refresh")
+
+    private fun refresh(source: String): String? {
+        val resolved = resolvePackage()
+        if (resolved == null) {
+            if (source == "confirmation") onResolution(source, "window_unresolved", current.value, null)
+        } else if (resolved == previousPackageAwaitingConfirmation) {
+            onResolution(source, "stale_window_ignored", current.value, resolved)
+        } else {
             previousPackageAwaitingConfirmation = null
-            current.value = resolved
+            publish(resolved, source)
         }
         return current.value
+    }
+
+    private fun publish(packageName: String, source: String) {
+        val previous = current.value
+        if (packageName == previous) return
+        current.value = packageName
+        onResolution(source, "package_changed", packageName, previous)
     }
 
     @Synchronized
@@ -65,7 +80,7 @@ internal class ForegroundPackageTracker(
             synchronized(this@ForegroundPackageTracker) {
                 ensureActive()
                 previousPackageAwaitingConfirmation = null
-                refresh()
+                refresh("confirmation")
             }
         }
     }
