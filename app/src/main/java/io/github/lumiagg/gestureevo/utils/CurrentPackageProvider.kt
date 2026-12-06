@@ -17,6 +17,7 @@ import java.lang.ref.WeakReference
 object CurrentPackageProvider {
     @Volatile
     private var serviceRef: WeakReference<AccessibilityService>? = null
+    private var launcherPackages: Set<String> = emptySet()
 
     private val _serviceConnectedFlow = MutableStateFlow(false)
     val serviceConnectedFlow: StateFlow<Boolean> = _serviceConnectedFlow.asStateFlow()
@@ -40,6 +41,7 @@ object CurrentPackageProvider {
     val currentPackageFlow: StateFlow<String?> = tracker.currentPackage
 
     fun setService(service: AccessibilityService) {
+        launcherPackages = RecentAppsRecorder.getLauncherPackages(service).toSet()
         serviceRef = WeakReference(service)
         _serviceConnectedFlow.value = true
         resolveCurrentPackageName()
@@ -50,6 +52,7 @@ object CurrentPackageProvider {
     fun clearService() {
         serviceRef?.clear()
         serviceRef = null
+        launcherPackages = emptySet()
         _serviceConnectedFlow.value = false
         tracker.clear()
     }
@@ -57,8 +60,10 @@ object CurrentPackageProvider {
     fun onAccessibilityEvent(event: AccessibilityEvent) {
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOWS_CHANGED -> tracker.onWindowsChanged()
-            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ->
-                tracker.onWindowStateChanged(getTrustedWindowContext(event)?.first)
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
+                val packageName = getTrustedWindowContext(event)?.first
+                tracker.onWindowStateChanged(packageName, requiresWindowConfirmation = packageName in launcherPackages)
+            }
         }
     }
 
