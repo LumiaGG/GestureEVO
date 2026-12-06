@@ -364,7 +364,7 @@ class GestureService : AccessibilityService(), CoroutineScope {
     private suspend fun dispatchGestureAsync(gesture: GestureDescription): Boolean =
         suspendCancellableCoroutine { continuation ->
             if (!continuation.isActive) return@suspendCancellableCoroutine
-            if (AccessibilityBlacklist.isBlocked(CurrentPackageProvider::resolveCurrentPackageName)) {
+            if (AccessibilityBlacklist.isGestureBlocked(CurrentPackageProvider.currentPackageFlow.value)) {
                 continuation.resume(false)
                 return@suspendCancellableCoroutine
             }

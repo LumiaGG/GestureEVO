@@ -3,6 +3,7 @@ package io.github.lumiagg.gestureevo.utils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,11 +18,18 @@ internal class ForegroundPackageTracker(
     private val current = MutableStateFlow<String?>(null)
     val currentPackage: StateFlow<String?> = current.asStateFlow()
     private var confirmationJob: Job? = null
+    private var previousPackageAwaitingConfirmation: String? = null
 
     @Synchronized
     fun onWindowStateChanged(trustedPackage: String?) {
         // Activity events can arrive before the application window tree catches up.
-        if (trustedPackage != null) current.value = trustedPackage else refresh()
+        if (trustedPackage == null) {
+            onWindowsChanged()
+            return
+        }
+        if (trustedPackage == current.value && previousPackageAwaitingConfirmation != null) return
+        previousPackageAwaitingConfirmation = current.value?.takeIf { it != trustedPackage }
+        current.value = trustedPackage
         scheduleConfirmation()
     }
 
@@ -29,12 +37,16 @@ internal class ForegroundPackageTracker(
     fun onWindowsChanged() {
         // Window-list events often have neither packageName nor className.
         refresh()
-        scheduleConfirmation()
+        if (previousPackageAwaitingConfirmation == null) scheduleConfirmation()
     }
 
     @Synchronized
     fun refresh(): String? {
-        resolvePackage()?.let { current.value = it }
+        val resolved = resolvePackage() ?: return current.value
+        if (resolved != previousPackageAwaitingConfirmation) {
+            previousPackageAwaitingConfirmation = null
+            current.value = resolved
+        }
         return current.value
     }
 
@@ -42,6 +54,7 @@ internal class ForegroundPackageTracker(
     fun clear() {
         confirmationJob?.cancel()
         confirmationJob = null
+        previousPackageAwaitingConfirmation = null
         current.value = null
     }
 
@@ -49,7 +62,11 @@ internal class ForegroundPackageTracker(
         confirmationJob?.cancel()
         confirmationJob = scope.launch {
             delay(confirmationDelayMs)
-            refresh()
+            synchronized(this@ForegroundPackageTracker) {
+                ensureActive()
+                previousPackageAwaitingConfirmation = null
+                refresh()
+            }
         }
     }
 }

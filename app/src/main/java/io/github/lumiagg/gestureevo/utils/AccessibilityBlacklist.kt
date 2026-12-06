@@ -46,8 +46,19 @@ internal object AccessibilityBlacklist {
         return packageName in blocked
     }
 
-    fun isBlocked(resolvePackage: () -> String?): Boolean {
-        val blocked = blockedPackages ?: return true
-        return blocked.isNotEmpty() && resolvePackage() in blocked
+    fun isGestureBlocked(packageName: String?): Boolean {
+        val blocked = blockedPackages
+        if (blocked?.isEmpty() == true) return false
+        val reason = if (blocked == null) {
+            "policy_unavailable"
+        } else {
+            when {
+                packageName.isNullOrBlank() -> "target_unresolved"
+                packageName in blocked -> "package_blocked"
+                else -> return false
+            }
+        }
+        AppLogger.event(LogModule.SERVICE, "accessibility_gesture_blocked", fields = mapOf("reason" to reason))
+        return true
     }
 }
