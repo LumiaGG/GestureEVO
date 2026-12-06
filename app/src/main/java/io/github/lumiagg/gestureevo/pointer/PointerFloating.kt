@@ -1267,13 +1267,15 @@ class PointerFloating(
                                     // Verify coroutine is still active
                                     ensureActive()
 
-                                    // Read current view coordinates to avoid stale data
-                                    val newView = viewRef.get() ?: return@launch
+                                    val confirmedPoint = withContext(Dispatchers.Main) {
+                                        val currentView = viewRef.get() ?: return@withContext null
+                                        pointerHoverSample(currentView.x, currentView.y, currentView.width, currentView.height)
+                                    } ?: return@launch
                                     val distance = distance(
                                         currentPoint.x,
                                         currentPoint.y,
-                                        newView.x + newView.width / 2,
-                                        newView.y + newView.height / 2
+                                        confirmedPoint.x,
+                                        confirmedPoint.y
                                     )
 
                                     val isStable = distance < 5.dp2px
@@ -1286,13 +1288,7 @@ class PointerFloating(
                                             resetHoverLongPressHint()
                                         }
                                     }
-                                    onStableChange(
-                                        isStable,
-                                        Point(
-                                            newView.x + newView.width / 2,
-                                            newView.y + newView.height / 2
-                                        )
-                                    )
+                                    onStableChange(isStable, confirmedPoint)
                                 } finally {
                                     // Reset job state upon completion
                                     if (checkJob?.isActive == true && checkJob == currentCheckJob) {
@@ -1352,14 +1348,8 @@ class PointerFloating(
                                         break
                                     }
 
-                                    // Safely append position to history list
-                                    val x: Float
-                                    val y: Float
-
-                                    // Read view coordinates on main thread
-                                    withContext(Dispatchers.Main) {
-                                        x = currentView.x + currentView.width / 2
-                                        y = currentView.y + currentView.height / 2
+                                    val sample = withContext(Dispatchers.Main) {
+                                        val point = pointerHoverSample(currentView.x, currentView.y, currentView.width, currentView.height)
                                         onPointerPositionChanged?.invoke(
                                             if (pointerVisibleRequested && !isPointerDragMode && !isHoverInteractionActive) currentPointerSnapshot() else null
                                         )
@@ -1367,10 +1357,11 @@ class PointerFloating(
                                             (pendingHoverLongPress || isHoverLongPressActive)) {
                                             resetHoverLongPressHint()
                                         }
+                                        point
                                     }
-                                    if (x >= 0 && y >= 0) {
+                                    if (sample != null) {
                                         synchronized(historyPoints) {
-                                            historyPoints.add(Point(x, y))
+                                            historyPoints.add(sample)
                                             if (historyPoints.size > 10) {
                                                 historyPoints.removeFirstOrNull()
                                             }
