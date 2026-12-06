@@ -3,6 +3,9 @@ package io.github.lumiagg.gestureevo.utils
 import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
+import io.github.lumiagg.gestureevo.diagnostics.AppLogger
+import io.github.lumiagg.gestureevo.diagnostics.LogLevel
+import io.github.lumiagg.gestureevo.diagnostics.LogModule
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,11 +21,22 @@ object CurrentPackageProvider {
     private val _serviceConnectedFlow = MutableStateFlow(false)
     val serviceConnectedFlow: StateFlow<Boolean> = _serviceConnectedFlow.asStateFlow()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val tracker = ForegroundPackageTracker(scope, resolvePackage = {
-        serviceRef?.get()?.let { service ->
-            resolveFromApplicationWindows(service) ?: resolveFromActiveRoot(service)
-        }
-    })
+    private val tracker = ForegroundPackageTracker(
+        scope,
+        resolvePackage = {
+            serviceRef?.get()?.let { service ->
+                resolveFromApplicationWindows(service) ?: resolveFromActiveRoot(service)
+            }
+        },
+        onResolution = { source, reason, current, previous ->
+            if (AppLogger.detailed) {
+                AppLogger.event(
+                    LogModule.SERVICE, "accessibility_foreground_resolution", LogLevel.DEBUG,
+                    fields = mapOf("source" to source, "reason" to reason, "package" to current, "previousPackage" to previous),
+                )
+            }
+        },
+    )
     val currentPackageFlow: StateFlow<String?> = tracker.currentPackage
 
     fun setService(service: AccessibilityService) {

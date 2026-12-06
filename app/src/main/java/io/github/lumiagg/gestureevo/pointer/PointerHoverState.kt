@@ -1,5 +1,14 @@
 package io.github.lumiagg.gestureevo.pointer
 
+import io.github.lumiagg.gestureevo.utils.Point
+
+internal fun pointerHoverSample(left: Float, top: Float, width: Int, height: Int): Point? {
+    // Pointer placement subtracts a floating-point half-size, including for odd pixel sizes.
+    val x = left + width / 2f
+    val y = top + height / 2f
+    return if (x >= 0f && y >= 0f) Point(x, y) else null
+}
+
 internal enum class PointerHoverAction { LONG_PRESS, DOUBLE_TAP, SELECT, OPEN_LINK }
 
 /** A menu owns the release even when cancelled; it must never fall through to a screen tap. */
