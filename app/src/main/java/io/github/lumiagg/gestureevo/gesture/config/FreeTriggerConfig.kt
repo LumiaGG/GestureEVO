@@ -19,6 +19,9 @@ class FreeTriggerConfig {
     var height: Int = 50
     var gravity: Int = 0
     var enable: Boolean = true
+    var showEdgeIndicator: Boolean = false
+    var edgeIndicatorWidthDp: Int = DEFAULT_EDGE_INDICATOR_WIDTH_DP
+    var edgeIndicatorColor: Int? = null
 
     var blackList: List<String> = ArrayList()
     var whiteList: List<String> = ArrayList()
@@ -32,6 +35,9 @@ class FreeTriggerConfig {
     fun getGestureAction(key: String): GestureActionItem? {
         return gestureActionList?.find { it.tag == key }
     }
+
+    fun resolvedEdgeIndicatorWidthDp(): Int =
+        edgeIndicatorWidthDp.coerceIn(MIN_EDGE_INDICATOR_WIDTH_DP, MAX_EDGE_INDICATOR_WIDTH_DP)
 
     fun isPackageAllowed(targetPkg: String, selfPackage: String): Boolean {
         if (targetPkg == selfPackage) return true
@@ -98,6 +104,10 @@ class FreeTriggerConfig {
 
 
     companion object {
+        const val MIN_EDGE_INDICATOR_WIDTH_DP = 1
+        const val MAX_EDGE_INDICATOR_WIDTH_DP = 8
+        const val DEFAULT_EDGE_INDICATOR_WIDTH_DP = 3
+
         const val FLAG_PORTRAIT: Int = 1.shl(0)
         const val FLAG_LANDSCAPE: Int = 1.shl(1)
 

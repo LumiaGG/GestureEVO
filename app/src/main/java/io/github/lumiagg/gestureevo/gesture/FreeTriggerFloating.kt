@@ -8,7 +8,6 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.View
 import android.view.WindowManager
-import io.github.lumiagg.gestureevo.R
 import io.github.lumiagg.gestureevo.floating.BaseFloatingWindow
 import io.github.lumiagg.gestureevo.gesture.config.FreeTriggerConfig
 import io.github.lumiagg.gestureevo.gesture.config.FreeTriggerDataManager
@@ -16,8 +15,9 @@ import io.github.lumiagg.gestureevo.gesture.config.GestureActionDataManager
 import io.github.lumiagg.gestureevo.gesture.config.GestureActionItem
 import io.github.lumiagg.gestureevo.gesture.config.gestureConfigurationWriteMutex
 import io.github.lumiagg.gestureevo.gesture.ui.TriggerCallBack
+import io.github.lumiagg.gestureevo.gesture.ui.TriggerIndicatorEdges
 import io.github.lumiagg.gestureevo.gesture.ui.TriggerView
-import io.github.lumiagg.gestureevo.utils.DynamicColorUtils
+import io.github.lumiagg.gestureevo.gesture.ui.triggerAreaPreviewColor
 import io.github.lumiagg.gestureevo.utils.ScreenUtil
 import io.github.lumiagg.gestureevo.utils.dp2px
 import kotlinx.coroutines.Dispatchers
@@ -80,6 +80,10 @@ class FreeTriggerFloating(
     private var lastPackageName: String? = context.packageName
     private var lastOrientation: Int = Configuration.ORIENTATION_UNDEFINED
     private var guidePreviewActive = false
+    private var configurationPreview: ConfigurationPreview? = null
+
+    private data class ConfigurationPreview(val triggerTag: String?)
+
     init {
         instanceRef = WeakReference(this)
         context.launch {
@@ -167,7 +171,7 @@ class FreeTriggerFloating(
 
         // Update original view
         viewGroup.originalView.triggerConfig = config
-        val originalLayoutParams = createWindowLayoutParams(config, false)
+        val originalLayoutParams = createWindowLayoutParams(viewGroup.originalView)
         updateViewLayoutSafely(viewGroup.originalView, originalLayoutParams)
 
         // Handle mirrored view
@@ -177,9 +181,10 @@ class FreeTriggerFloating(
                 viewGroup.mirrorView = buildView(config, true)
             } else {
                 // Update existing mirrored view
-                viewGroup.mirrorView?.triggerConfig = config
-                val mirrorLayoutParams = createWindowLayoutParams(config, true)
-                viewGroup.mirrorView?.let { updateViewLayoutSafely(it, mirrorLayoutParams) }
+                viewGroup.mirrorView?.let { view ->
+                    view.triggerConfig = config
+                    updateViewLayoutSafely(view, createWindowLayoutParams(view))
+                }
             }
         } else if (viewGroup.mirrorView != null) {
             // Mirrored view no longer needed, remove it
@@ -190,30 +195,27 @@ class FreeTriggerFloating(
 
     @SuppressLint("ClickableViewAccessibility")
     private fun buildView(config: FreeTriggerConfig, isMirror: Boolean): TriggerView {
-        val layoutParams = createWindowLayoutParams(config, isMirror)
-
         val view = TriggerView(context).apply {
             tag = if (isMirror) "${config.tag}_mirror" else config.tag
             this.triggerConfig = config
             triggerCallBack = triggerTouchProxyCallBack
             isActivated = true
             this.isMirror = isMirror
-            val color = context.getColor(R.color.transparent)
-            setBackgroundColor(color)
             // Apply package/orientation rules after the whole group has been created.
             visibility = View.GONE
         }
 
-        addViewSafely(view, layoutParams)
+        addViewSafely(view, createWindowLayoutParams(view))
         return view
     }
 
-    private fun createWindowLayoutParams(
-        config: FreeTriggerConfig,
-        isMirror: Boolean
-    ): WindowManager.LayoutParams {
-        // Ensure view dimensions remain within screen bounds
-        val bounds = freeTriggerBounds(context, config, isMirror)
+    private fun createWindowLayoutParams(view: TriggerView): WindowManager.LayoutParams {
+        val config = view.triggerConfig
+        val isMirror = view.isMirror
+        val screen = ScreenUtil.getScreenDimensions(context)
+        val bounds = freeTriggerBounds(screen, config, isMirror)
+        view.indicatorEdges = TriggerIndicatorEdges.fromBounds(bounds.left, bounds.right, screen.width)
+        updateTriggerAppearance(view)
 
         return WindowManager.LayoutParams().apply {
             var windowFlags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -394,49 +396,34 @@ class FreeTriggerFloating(
         refreshTriggerVisibility()
     }
 
-    suspend fun enterToConfigMode(triggerConfig: FreeTriggerConfig, isConfig: Boolean) =
+    suspend fun setConfigurationPreview(enabled: Boolean, triggerTag: String?) =
         withContext(Dispatchers.Main) {
-            val viewGroup = triggerViews[triggerConfig.tag] ?: return@withContext
-
-            val transparentColor = context.getColor(R.color.transparent)
-            val originColor = DynamicColorUtils.primaryColor
-            val mirrorColor = DynamicColorUtils.inversePrimaryColor
-            // Set background color for all views in the group
-            viewGroup.getAllViews().forEach { view ->
-                if (view.isMirror) {
-                    view.setBackgroundColor(if (isConfig) mirrorColor else transparentColor)
-                } else {
-                    view.setBackgroundColor(if (isConfig) originColor else transparentColor)
-                }
-            }
+            val preview = if (enabled) ConfigurationPreview(triggerTag) else null
+            if (configurationPreview == preview) return@withContext
+            configurationPreview = preview
+            refreshTriggerAppearance()
         }
 
-    suspend fun enterToConfigMode() =
-        withContext(Dispatchers.Main) {
-            val originColor = DynamicColorUtils.primaryColor
-            val mirrorColor = DynamicColorUtils.inversePrimaryColor
-            triggerViews.forEach {
-                // Set background color for all views in the group
-                it.value.getAllViews().forEach { view ->
-                    if (view.isMirror) {
-                        view.setBackgroundColor(mirrorColor)
-                    } else {
-                        view.setBackgroundColor(originColor)
-                    }
-                }
-            }
+    fun refreshTriggerAppearance() {
+        triggerViews.values.forEach { group ->
+            group.getAllViews().forEach(::updateTriggerAppearance)
         }
+    }
 
-    suspend fun exitToConfigMode() =
-        withContext(Dispatchers.Main) {
-            triggerViews.forEach {
-                val color = context.getColor(R.color.transparent)
-                // Set background color for all views in the group
-                it.value.getAllViews().forEach { view ->
-                    view.setBackgroundColor(color)
-                }
-            }
+    private fun updateTriggerAppearance(view: TriggerView) {
+        val preview = configurationPreview
+        val highlightColor = if (preview != null && preview.triggerTag == null) {
+            triggerAreaPreviewColor(view.isMirror)
+        } else {
+            null
         }
+        // The individual editor draws the current trigger over its own content.
+        val editorDrawsTrigger = preview?.triggerTag == view.triggerConfig.tag
+        view.updateTriggerAppearance(
+            highlightColor,
+            showEdgeIndicator = view.triggerConfig.showEdgeIndicator && !editorDrawsTrigger,
+        )
+    }
 
     suspend fun resetAllTriggerEnable() =
         withContext(Dispatchers.Main) {
@@ -460,7 +447,7 @@ class FreeTriggerFloating(
             val viewGroup = triggerViews[config.tag] ?: return@forEach
 
             // Update original view position
-            val originalLayoutParams = createWindowLayoutParams(config, false)
+            val originalLayoutParams = createWindowLayoutParams(viewGroup.originalView)
             try {
                 updateViewLayoutSafely(viewGroup.originalView, originalLayoutParams)
             } catch (e: Exception) {
@@ -469,7 +456,7 @@ class FreeTriggerFloating(
 
             // Update mirrored view position if present
             viewGroup.mirrorView?.let { mirrorView ->
-                val mirrorLayoutParams = createWindowLayoutParams(config, true)
+                val mirrorLayoutParams = createWindowLayoutParams(mirrorView)
                 try {
                     updateViewLayoutSafely(mirrorView, mirrorLayoutParams)
                 } catch (e: Exception) {
@@ -546,11 +533,19 @@ internal fun freeTriggerBounds(
     context: Context,
     config: FreeTriggerConfig,
     isMirror: Boolean = false,
+): Rect = freeTriggerBounds(ScreenUtil.getScreenDimensions(context), config, isMirror)
+
+internal fun freeTriggerBounds(
+    screen: ScreenUtil.ScreenDimensions,
+    config: FreeTriggerConfig,
+    isMirror: Boolean,
+    widthDp: Int = config.width,
+    heightDp: Int = config.height,
 ): Rect {
-    val screenWidth = ScreenUtil.getScreenRealWidth(context, false)
-    val screenHeight = ScreenUtil.getScreenRealHeight(context, false)
-    val width = min(config.width.dp2px.toInt(), screenWidth)
-    val height = min(config.height.dp2px.toInt(), screenHeight)
+    val screenWidth = screen.width
+    val screenHeight = screen.height
+    val width = min(widthDp.dp2px.toInt(), screenWidth)
+    val height = min(heightDp.dp2px.toInt(), screenHeight)
     val initialX = if (isMirror) {
         screenWidth - (config.xRelativeValue * screenWidth).toInt() - width
     } else {

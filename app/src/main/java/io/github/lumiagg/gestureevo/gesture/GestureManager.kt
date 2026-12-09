@@ -197,6 +197,9 @@ class GestureManager(
         lifecycleScope.launch(Dispatchers.Main) {
             freeTriggerEventBus.collect {
                 Log.d(TAG, "initSharedFlow: $it")
+                it.isConfig?.let { enabled ->
+                    freeTriggerFloating.setConfigurationPreview(enabled, it.configTrigger?.tag)
+                }
                 it.reloadWheelTag?.let { tag ->
                     if (actionViewFloatingLazy.isInitialized() && actionViewFloating.actionView.state.itemsTag == tag) {
                         actionViewFloating.reloadItemData(tag, force = true)
@@ -209,14 +212,6 @@ class GestureManager(
                     } else {
                         freeTriggerFloating.disableAllTrigger()
                     }
-                }
-                if (it.configTrigger != null) {
-                    freeTriggerFloating.exitToConfigMode()
-                    freeTriggerFloating.enterToConfigMode(it.configTrigger, it.isConfig)
-                } else if (it.isConfig) {
-                    freeTriggerFloating.enterToConfigMode()
-                } else {
-                    freeTriggerFloating.exitToConfigMode()
                 }
             }
         }
@@ -693,6 +688,7 @@ class GestureManager(
     }
 
     fun refreshOverlayThemes() {
+        freeTriggerFloating.refreshTriggerAppearance()
         if (sideAppIndex.isInitialized()) sideAppIndex.value.refreshTheme()
         if (guidePreviewFloatingLazy.isInitialized()) guidePreviewFloating.refresh()
         if (actionViewFloatingLazy.isInitialized()) actionViewFloating.refreshTheme()

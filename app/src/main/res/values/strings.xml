@@ -748,6 +748,10 @@
     <string name="gesture_timing_back_threshold_desc">检测到折返方向后，移动超过该距离时触发折返事件。</string>
     <string name="free_trigger_layout_title">位置与大小</string>
     <string name="free_trigger_layout_desc">调整触发区在屏幕上的位置和尺寸</string>
+    <string name="free_trigger_edge_indicator_title">贴边指示线</string>
+    <string name="free_trigger_edge_indicator_summary">在屏幕左右边缘标出当前触发区</string>
+    <string name="free_trigger_edge_indicator_width">指示线宽度</string>
+    <string name="free_trigger_edge_indicator_color">指示线颜色与透明度</string>
     <string name="free_trigger_position_horizontal">横向位置</string>
     <string name="free_trigger_position_vertical">纵向位置</string>
     <string name="free_trigger_size_mode_title">调节挡位</string>
