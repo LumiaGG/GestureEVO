@@ -43,10 +43,7 @@ private suspend fun syncAppCatalogUnlocked(context: Context) = withContext(Dispa
         val known = dao.getAll()
         val plan = planAppCatalogSync(installedApps.keys, known.map { CatalogPackage(it.pkgName, it.isRemove) })
         val changes = plan.added.map { packageName ->
-            val info = installedApps.getValue(packageName)
-            APPModel(appDisplayName(context, info) ?: packageName, packageName).apply {
-                refreshCatalogMetadata(context, info)
-            }
+            newCatalogApp(context, installedApps.getValue(packageName))
         }
         if (changes.isNotEmpty()) dao.insert(*changes.toTypedArray())
         for (model in known) {
@@ -78,14 +75,23 @@ internal suspend fun syncAppCatalogPackage(context: Context, packageName: String
                     existing.isRemove = true
                     dao.update(existing)
                 }
+            } else if (existing == null) {
+                dao.insert(newCatalogApp(context, info))
             } else {
-                val model = existing ?: APPModel(packageName, packageName)
-                model.refreshCatalogMetadata(context, info)
-                if (existing == null) dao.insert(model) else dao.update(model)
+                existing.refreshCatalogMetadata(context, info)
+                dao.update(existing)
             }
         }
     }
 }
+
+private fun newCatalogApp(context: Context, info: ApplicationInfo): APPModel =
+    APPModel(info.packageName, info.packageName).apply {
+        if (pkgName == "com.tencent.mm") {
+            setState(APPModel.FLAG_ACCESSIBILITY_DISABLED, true)
+        }
+        refreshCatalogMetadata(context, info)
+    }
 
 private fun APPModel.refreshCatalogMetadata(context: Context, info: ApplicationInfo) {
     appDisplayName(context, info)?.let { if (name != it) name = it }
