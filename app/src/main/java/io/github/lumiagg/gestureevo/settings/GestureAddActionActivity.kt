@@ -1,9 +1,11 @@
 package io.github.lumiagg.gestureevo.settings
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.ResolveInfo
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import android.net.Uri
@@ -13,6 +15,7 @@ import android.view.View
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.IntentCompat
 import androidx.core.graphics.createBitmap
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
@@ -29,6 +32,9 @@ import io.github.lumiagg.gestureevo.databinding.BottomSheetIconSelectBinding
 import io.github.lumiagg.gestureevo.databinding.BottomSheetShortcutSourceSelectBinding
 import io.github.lumiagg.gestureevo.db.APPModel
 import io.github.lumiagg.gestureevo.db.DatabaseManager
+import io.github.lumiagg.gestureevo.diagnostics.AppLogger
+import io.github.lumiagg.gestureevo.diagnostics.LogLevel
+import io.github.lumiagg.gestureevo.diagnostics.LogModule
 import io.github.lumiagg.gestureevo.gesture.ActionViewEvent
 import io.github.lumiagg.gestureevo.gesture.EventBusManager
 import io.github.lumiagg.gestureevo.gesture.config.ActionConfig
@@ -65,6 +71,8 @@ import io.github.lumiagg.gestureevo.utils.icon.IconFileUtils
 import io.github.lumiagg.gestureevo.utils.icon.IconHelper
 import io.github.lumiagg.gestureevo.utils.icon.IconImageIO
 import io.github.lumiagg.gestureevo.utils.shortcuts.DynamicShortcuts
+import io.github.lumiagg.gestureevo.utils.shortcuts.queryLegacyShortcutProviders
+import io.github.lumiagg.gestureevo.utils.shortcuts.shortcutCreationIntent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -86,7 +94,7 @@ class GestureAddActionActivity : AppCompatActivity() {
     private val secondButtonsState = ConfigButtonsState()
     private val iconFileUtils = IconFileUtils(this)
     private var pendingShortcutLink: GestureActionLink? = null
-    private var lastSelectedConfigBinding: ActivityGestureAddActionConfigBinding? = null
+    private var pendingShortcutConfig: ActivityGestureAddActionConfigBinding? = null
     private var selectTriggerActionMode = false
     private var expectItemTag: String? = null
     private lateinit var tempDndPermissionRequester: TempDndPermissionRequester
@@ -100,7 +108,7 @@ class GestureAddActionActivity : AppCompatActivity() {
         initData(savedInstanceState)
         savedInstanceState?.getString(STATE_SHORTCUT_LINK)?.let {
             pendingShortcutLink = parseValidLink(it)
-            lastSelectedConfigBinding = if (savedInstanceState.getBoolean(STATE_SHORTCUT_LONG)) binding.longAction else binding.shortAction
+            pendingShortcutConfig = if (savedInstanceState.getBoolean(STATE_SHORTCUT_LONG)) binding.longAction else binding.shortAction
         }
         firstButtonsState.enable = true
         secondButtonsState.enable = true
@@ -306,7 +314,7 @@ class GestureAddActionActivity : AppCompatActivity() {
         }
         outState.putString(EXTRA_ACTION_ITEM, draft.toJson(false))
         outState.putString(STATE_SHORTCUT_LINK, pendingShortcutLink?.buildLink())
-        outState.putBoolean(STATE_SHORTCUT_LONG, lastSelectedConfigBinding == binding.longAction)
+        outState.putBoolean(STATE_SHORTCUT_LONG, pendingShortcutConfig == binding.longAction)
         super.onSaveInstanceState(outState)
     }
 
@@ -533,31 +541,27 @@ class GestureAddActionActivity : AppCompatActivity() {
         bottomSheet.show()
     }
 
+    @Suppress("DEPRECATION") // ACTION_CREATE_SHORTCUT returns these legacy extras.
     private val shortcutPickerLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        if (result.resultCode == RESULT_OK) {
-            result.data?.let { data ->
-                val shortcutIntent =
-                    data.getParcelableExtra<Intent>("android.intent.extra.shortcut.INTENT")
-                val shortcutName = data.getStringExtra("android.intent.extra.shortcut.NAME")
-                val shortcutIcon =
-                    data.getParcelableExtra<Bitmap>("android.intent.extra.shortcut.ICON")
-
-                val shortcutUri = shortcutIntent?.toUri(Intent.URI_INTENT_SCHEME)
-
-                lastSelectedConfigBinding?.let { configBinding ->
-                    shortcutUri?.let { uri ->
-                        val actionLink = pendingShortcutLink ?: return@registerForActivityResult
-                        actionLink.addParams("uri", uri)
-                        commitAction(configBinding, actionLink)
-                        shortcutIcon?.takeIf { configBinding == binding.shortAction }?.let { icon ->
-                            actionItem.iconType = IconType.URI
-                            iconFileUtils.setImgBitmap(icon)
-                            binding.actionIcon.setImage(icon)
-                        }
-                    }
-                }
+        val actionLink = pendingShortcutLink
+        val configBinding = pendingShortcutConfig
+        pendingShortcutLink = null
+        pendingShortcutConfig = null
+        if (result.resultCode != RESULT_OK || actionLink == null || configBinding == null) {
+            return@registerForActivityResult
+        }
+        val data = result.data ?: return@registerForActivityResult
+        val shortcutIntent = IntentCompat.getParcelableExtra(data, Intent.EXTRA_SHORTCUT_INTENT, Intent::class.java)
+            ?: return@registerForActivityResult
+        actionLink.addParams("uri", shortcutIntent.toUri(Intent.URI_INTENT_SCHEME))
+        commitAction(configBinding, actionLink)
+        if (configBinding == binding.shortAction) {
+            IntentCompat.getParcelableExtra(data, Intent.EXTRA_SHORTCUT_ICON, Bitmap::class.java)?.let { icon ->
+                actionItem.iconType = IconType.URI
+                iconFileUtils.setImgBitmap(icon)
+                binding.actionIcon.setImage(icon)
             }
         }
     }
@@ -601,7 +605,6 @@ class GestureAddActionActivity : AppCompatActivity() {
     private fun selectAction(
         configBinding: ActivityGestureAddActionConfigBinding, type: GestureActionType
     ) {
-        lastSelectedConfigBinding = configBinding
         val actionLink = parseValidLink(configBinding.actionLink.text.toString()) ?: GestureActionLink()
         if (selectTriggerActionMode) actionLink.isTimeout = true
         actionLink.actionType = type
@@ -846,19 +849,7 @@ class GestureAddActionActivity : AppCompatActivity() {
                 bottomSheet.dismiss()
                 ShortcutSelectAPPBottomSheet(this, lifecycleScope, object : SelectAPPCallBack {
                     override fun selectCompleted(model: APPModel) {
-                        val shortcutIntent = Intent("android.intent.action.CREATE_SHORTCUT")
-                        shortcutIntent.setPackage(model.pkgName)
-                        val activities = packageManager.queryIntentActivities(shortcutIntent, 0)
-                        if (activities.isNotEmpty()) {
-                            pendingShortcutLink = actionLink.apply { addParams("pkg", model.pkgName) }
-                            shortcutPickerLauncher.launch(shortcutIntent)
-                        } else {
-                            Toast.makeText(
-                                this@GestureAddActionActivity,
-                                getString(R.string.gesture_add_action_shortcut_create_failed),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
+                        selectLegacyShortcutProvider(model.pkgName, configBinding, actionLink)
                     }
                 }).show()
             }
@@ -877,6 +868,51 @@ class GestureAddActionActivity : AppCompatActivity() {
 
         bottomSheet.setContentView(bottomSheetView)
         bottomSheet.show()
+    }
+
+    private fun selectLegacyShortcutProvider(
+        packageName: String,
+        configBinding: ActivityGestureAddActionConfigBinding,
+        actionLink: GestureActionLink,
+    ) {
+        val providers = queryLegacyShortcutProviders(this, packageName)
+        when (providers.size) {
+            0 -> showShortcutCreationFailure()
+            1 -> launchLegacyShortcutProvider(providers.single(), configBinding, actionLink)
+            else -> MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.shortcut_source_select_local)
+                .setItems(providers.map { it.loadLabel(packageManager) }.toTypedArray()) { _, index ->
+                    launchLegacyShortcutProvider(providers[index], configBinding, actionLink)
+                }
+                .show()
+        }
+    }
+
+    private fun launchLegacyShortcutProvider(
+        provider: ResolveInfo,
+        configBinding: ActivityGestureAddActionConfigBinding,
+        actionLink: GestureActionLink,
+    ) {
+        pendingShortcutLink = actionLink.copy(queryList = ArrayList(actionLink.queryList)).apply {
+            addParams("pkg", provider.activityInfo.packageName)
+        }
+        pendingShortcutConfig = configBinding
+        val failure = try {
+            shortcutPickerLauncher.launch(provider.shortcutCreationIntent())
+            return
+        } catch (e: ActivityNotFoundException) {
+            e
+        } catch (e: SecurityException) {
+            e
+        }
+        pendingShortcutLink = null
+        pendingShortcutConfig = null
+        AppLogger.event(LogModule.ACTION, "shortcut_creation_launch_failed", LogLevel.WARN, error = failure)
+        showShortcutCreationFailure()
+    }
+
+    private fun showShortcutCreationFailure() {
+        Toast.makeText(this, R.string.gesture_add_action_shortcut_create_failed, Toast.LENGTH_SHORT).show()
     }
 
     private fun applyLink(configBinding: ActivityGestureAddActionConfigBinding) {

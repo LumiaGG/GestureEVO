@@ -1,0 +1,28 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="io.github.lumiagg.gestureevo.utils.shortcuts.ShortcutProviderTestActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.CREATE_SHORTCUT" />
+            </intent-filter>
+        </activity>
+        <activity-alias
+            android:name="io.github.lumiagg.gestureevo.utils.shortcuts.PrivateShortcutProvider"
+            android:exported="false"
+            android:targetActivity="io.github.lumiagg.gestureevo.utils.shortcuts.ShortcutProviderTestActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.CREATE_SHORTCUT" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="io.github.lumiagg.gestureevo.utils.shortcuts.RestrictedShortcutProvider"
+            android:exported="true"
+            android:permission="android.permission.MANAGE_USERS"
+            android:targetActivity="io.github.lumiagg.gestureevo.utils.shortcuts.ShortcutProviderTestActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.CREATE_SHORTCUT" />
+            </intent-filter>
+        </activity-alias>
+    </application>
+</manifest>
