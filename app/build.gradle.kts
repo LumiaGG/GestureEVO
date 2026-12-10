@@ -16,8 +16,8 @@ android {
         applicationId = "io.github.lumiagg.gestureevo"
         minSdk = 24
         targetSdk = 36
-        versionCode = 261206001
-        versionName = "2.2-1206001"
+        versionCode = 261210001
+        versionName = "2.2-1210001"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
