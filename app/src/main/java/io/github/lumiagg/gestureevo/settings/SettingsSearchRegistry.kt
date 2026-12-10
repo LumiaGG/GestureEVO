@@ -37,6 +37,13 @@ object SettingsSearchRegistry {
             keywords = listOf("手势", "触发器", "gesture", "trigger")
         ),
         entry(
+            id = "gesture_edge_indicator",
+            titleResId = R.string.free_trigger_edge_indicator_title,
+            pageTitleResId = R.string.free_trigger_settings_title,
+            targetActivity = FreeTriggerSettingsActivity::class.java,
+            keywords = listOf("手势线", "线宽", "透明度", "gesture", "width", "opacity")
+        ),
+        entry(
             id = "root_action_view",
             titleResId = R.string.action_view_settings_title,
             pageTitleResId = R.string.settings_title,

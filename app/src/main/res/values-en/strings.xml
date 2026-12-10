@@ -680,6 +680,10 @@
     <string name="gesture_timing_back_threshold_desc">After a direction reversal is detected, moving beyond this distance triggers the backtrack event.</string>
     <string name="free_trigger_layout_title">Position and size</string>
     <string name="free_trigger_layout_desc">Adjust the trigger area position and size on screen</string>
+    <string name="free_trigger_edge_indicator_title">Edge indicator</string>
+    <string name="free_trigger_edge_indicator_summary">Mark this trigger area along the left or right edge of the screen</string>
+    <string name="free_trigger_edge_indicator_width">Indicator width</string>
+    <string name="free_trigger_edge_indicator_color">Indicator color and opacity</string>
     <string name="free_trigger_position_horizontal">Horizontal position</string>
     <string name="free_trigger_position_vertical">Vertical position</string>
     <string name="free_trigger_size_mode_title">Adjustment mode</string>

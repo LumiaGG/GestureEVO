@@ -1,5 +1,6 @@
 package io.github.lumiagg.gestureevo.pointer
 
+import io.github.lumiagg.gestureevo.utils.Point
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -7,6 +8,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PointerHoverStateTest {
+    @Test fun oddSizedPointerAtLeftEdgeStillProducesAHoverSample() {
+        assertEquals(Point(0f, 100f), pointerHoverSample(-15.5f, 83.5f, 31, 33))
+        assertNull(pointerHoverSample(-16.5f, 83.5f, 31, 33))
+    }
+
     @Test fun selectionPreviewOnlyExistsWhileSelectIsHighlightedInMenu() {
         val state = PointerHoverState()
         state.show()

@@ -79,6 +79,67 @@ class ForegroundPackageTrackerTest {
         } finally { scope.cancel() }
     }
 
+    @Test fun staleWindowEventsAndExplicitRefreshKeepTheNewForegroundPackage() = runBlocking {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        var window = home
+        val tracker = ForegroundPackageTracker(scope, { window })
+        try {
+            tracker.refresh()
+            tracker.onWindowStateChanged(app)
+            tracker.onWindowsChanged()
+            assertEquals(app, tracker.refresh())
+            tracker.onWindowStateChanged(null)
+            assertActions(tracker, listOf("back"))
+
+            window = app
+            tracker.onWindowsChanged()
+            window = home
+            tracker.onWindowsChanged()
+            assertActions(tracker, listOf("lock"))
+        } finally { scope.cancel() }
+    }
+
+    @Test fun launcherEventKeepsWindowConfirmedAppUntilTheDesktopActuallyAppears() = runBlocking {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        var window = app
+        val tracker = ForegroundPackageTracker(scope, { window })
+        try {
+            tracker.onWindowsChanged()
+            tracker.onWindowStateChanged(home, requiresWindowConfirmation = true)
+            tracker.onWindowsChanged()
+            assertActions(tracker, listOf("back"))
+
+            window = home
+            tracker.onWindowsChanged()
+            assertActions(tracker, listOf("lock"))
+        } finally { scope.cancel() }
+    }
+
+    @Test fun launcherEventPublishesImmediatelyWhenTheWindowAlreadyShowsDesktop() = runBlocking {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        var window = app
+        val tracker = ForegroundPackageTracker(scope, { window })
+        try {
+            tracker.onWindowsChanged()
+            window = home
+            tracker.onWindowStateChanged(home, requiresWindowConfirmation = true)
+            assertActions(tracker, listOf("lock"))
+        } finally { scope.cancel() }
+    }
+
+    @Test fun confirmationCanCorrectAnActivityEventThatNeverBecomesVisible() = runBlocking {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val tracker = ForegroundPackageTracker(scope, { home }, confirmationDelayMs = 1)
+        try {
+            tracker.refresh()
+            tracker.onWindowStateChanged(app)
+            tracker.onWindowsChanged()
+            assertEquals(app, tracker.currentPackage.value)
+            val confirmed = withTimeout(1000) { tracker.currentPackage.first { it == home } }
+            assertEquals(home, confirmed)
+        } finally { scope.cancel() }
+    }
+
     @Test fun unavailableWindowsPreserveTheLastKnownRulesUntilTheyRecover() = runBlocking {
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         var window: String? = null

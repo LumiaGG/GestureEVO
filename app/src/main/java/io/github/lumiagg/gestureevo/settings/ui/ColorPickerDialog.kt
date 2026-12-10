@@ -8,6 +8,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.widget.TextView
 import androidx.annotation.ColorInt
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.alpha
@@ -30,7 +31,7 @@ fun showColorPickerDialog(
     enableAlpha: Boolean = true,
     onColorSelected: (color: Int) -> Unit,
     onColorPreview: ((color: Int) -> Unit)? = null
-) {
+): AlertDialog {
     val themedContext = DynamicColorUtils.dynamicThemedContext(activity)
     val contentView =
         LayoutInflater.from(themedContext).inflate(R.layout.dialog_color_picker_md3, null)
@@ -143,7 +144,7 @@ fun showColorPickerDialog(
 
     refreshColorPreview(emitPreview = false)
 
-    MaterialAlertDialogBuilder(themedContext)
+    return MaterialAlertDialogBuilder(themedContext)
         .setTitle(R.string.color_picker_title)
         .setView(contentView)
         .setNegativeButton(R.string.color_picker_cancel, null)

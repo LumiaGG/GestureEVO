@@ -91,9 +91,10 @@ class LogStoreTest {
 
     @Test fun privacyRejectsPayloadFieldsAndNeverSavesThrowableMessages() {
         val fields = LogPrivacy.fields(mapOf("package" to "com.arlosoft.macrodroid", "flags" to 123,
+            "previousPackage" to "com.example.launcher",
             "uri" to "https://example.com/?token=secret", "shell" to "secret", "password" to "secret",
             "reason" to "https://example.com/?token=secret"))
-        assertEquals(setOf("package", "flags"), fields.keys)
+        assertEquals(setOf("package", "previousPackage", "flags"), fields.keys)
         val stack = LogPrivacy.stack(IllegalStateException("secret-password", IllegalArgumentException("private OCR text")))
         assertTrue(stack.contains("IllegalStateException"))
         assertTrue(stack.contains("IllegalArgumentException"))

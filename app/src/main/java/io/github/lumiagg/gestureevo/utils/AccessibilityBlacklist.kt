@@ -30,7 +30,10 @@ internal object AccessibilityBlacklist {
                     blockedPackages = null
                     AppLogger.event(LogModule.SERVICE, "accessibility_blacklist_read_failed", LogLevel.WARN)
                 }
-                .collect { blockedPackages = it.toSet() }
+                .collect {
+                    blockedPackages = it.toSet()
+                    AppLogger.event(LogModule.SERVICE, "accessibility_blacklist_loaded", fields = mapOf("count" to it.size))
+                }
         }
     }
 
@@ -46,8 +49,25 @@ internal object AccessibilityBlacklist {
         return packageName in blocked
     }
 
-    fun isBlocked(resolvePackage: () -> String?): Boolean {
-        val blocked = blockedPackages ?: return true
-        return blocked.isNotEmpty() && resolvePackage() in blocked
+    fun isGestureBlocked(packageName: String?, gestureType: String): Boolean {
+        val blocked = blockedPackages
+        val denialReason = when {
+            blocked == null -> "policy_unavailable"
+            blocked.isEmpty() -> null
+            packageName.isNullOrBlank() -> "target_unresolved"
+            packageName in blocked -> "package_blocked"
+            else -> null
+        }
+        val denied = denialReason != null
+        if (denied || AppLogger.detailed) {
+            val reason = denialReason ?: if (blocked?.isEmpty() == true) "empty_blacklist" else "package_not_listed"
+            AppLogger.event(
+                LogModule.SERVICE,
+                if (denied) "accessibility_gesture_blocked" else "accessibility_gesture_allowed",
+                if (denied) LogLevel.INFO else LogLevel.DEBUG,
+                fields = mapOf("type" to gestureType, "package" to packageName, "count" to blocked?.size, "reason" to reason),
+            )
+        }
+        return denied
     }
 }

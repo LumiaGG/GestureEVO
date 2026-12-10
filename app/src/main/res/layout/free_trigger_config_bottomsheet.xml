@@ -524,6 +524,78 @@
                         android:valueTo="100"
                         app:labelBehavior="floating" />
                 </LinearLayout>
+
+                <io.github.lumiagg.gestureevo.settings.ui.SettingsSwitchRow
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    app:settingsRowSummary="@string/free_trigger_edge_indicator_summary"
+                    app:settingsRowTitle="@string/free_trigger_edge_indicator_title">
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/edgeIndicatorSwitch"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:saveEnabled="false" />
+                </io.github.lumiagg.gestureevo.settings.ui.SettingsSwitchRow>
+
+                <LinearLayout
+                    android:id="@+id/edgeIndicatorOptions"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/bg_settings_tile_quiet"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="14dp"
+                        android:paddingTop="12dp"
+                        android:paddingBottom="4dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="@string/free_trigger_edge_indicator_width"
+                                android:textAppearance="?attr/textAppearanceTitleSmall"
+                                android:textColor="?attr/colorOnSurface" />
+
+                            <View
+                                android:id="@+id/edgeIndicatorPreview"
+                                android:layout_width="24dp"
+                                android:layout_height="24dp"
+                                android:layout_marginStart="8dp"
+                                android:background="?attr/colorSurface"
+                                android:importantForAccessibility="no" />
+                        </LinearLayout>
+
+                        <com.google.android.material.slider.Slider
+                            android:id="@+id/edgeIndicatorWidthSlider"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:contentDescription="@string/free_trigger_edge_indicator_width"
+                            android:saveEnabled="false"
+                            app:labelBehavior="floating" />
+                    </LinearLayout>
+
+                    <io.github.lumiagg.gestureevo.settings.ui.SettingsNavRow
+                        android:id="@+id/edgeIndicatorColorRow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        app:settingsRowSwatch="true"
+                        app:settingsRowTitle="@string/free_trigger_edge_indicator_color" />
+                </LinearLayout>
             </LinearLayout>
         </io.github.lumiagg.gestureevo.settings.ui.SettingsSectionCard>
 

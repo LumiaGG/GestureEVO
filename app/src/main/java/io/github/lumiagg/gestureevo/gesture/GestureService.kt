@@ -302,7 +302,7 @@ class GestureService : AccessibilityService(), CoroutineScope {
             ))
         }
         Log.d(TAG, "performClickAsync: start click")
-        return dispatchGestureAsync(gestureBuilder.build())
+        return dispatchGestureAsync(gestureBuilder.build(), "click")
     }
 
     suspend fun performSwipeAsync(
@@ -358,13 +358,13 @@ class GestureService : AccessibilityService(), CoroutineScope {
             "performSwipeAsync: start swipe from ($startX,$startY) to ($endX,$endY), duration=${duration}ms, hold=${holdDuration}ms"
         )
 
-        return dispatchGestureAsync(gestureBuilder.build())
+        return dispatchGestureAsync(gestureBuilder.build(), "swipe")
     }
 
-    private suspend fun dispatchGestureAsync(gesture: GestureDescription): Boolean =
+    private suspend fun dispatchGestureAsync(gesture: GestureDescription, gestureType: String): Boolean =
         suspendCancellableCoroutine { continuation ->
             if (!continuation.isActive) return@suspendCancellableCoroutine
-            if (AccessibilityBlacklist.isBlocked(CurrentPackageProvider::resolveCurrentPackageName)) {
+            if (AccessibilityBlacklist.isGestureBlocked(CurrentPackageProvider.currentPackageFlow.value, gestureType)) {
                 continuation.resume(false)
                 return@suspendCancellableCoroutine
             }
