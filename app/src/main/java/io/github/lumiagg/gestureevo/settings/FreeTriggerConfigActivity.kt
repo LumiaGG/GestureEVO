@@ -3,12 +3,15 @@ package io.github.lumiagg.gestureevo.settings
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.appcompat.app.AlertDialog
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.slider.LabelFormatter
@@ -21,9 +24,13 @@ import io.github.lumiagg.gestureevo.gesture.config.FreeTriggerConfig
 import io.github.lumiagg.gestureevo.gesture.config.FreeTriggerDataManager
 import io.github.lumiagg.gestureevo.gesture.config.GestureActionDataManager
 import io.github.lumiagg.gestureevo.gesture.config.GestureActionItem
+import io.github.lumiagg.gestureevo.gesture.ui.TriggerEdgeIndicatorDrawable
+import io.github.lumiagg.gestureevo.gesture.ui.TriggerIndicatorEdges
+import io.github.lumiagg.gestureevo.gesture.ui.defaultTriggerIndicatorColor
 import io.github.lumiagg.gestureevo.gesture.ui.GestureType
 import io.github.lumiagg.gestureevo.gesture.ui.GestureTypeEvent
 import io.github.lumiagg.gestureevo.settings.ui.BlackListWithNoDBSelectAPPBottomSheet
+import io.github.lumiagg.gestureevo.settings.ui.FreeTriggerEditorPreviewView
 import io.github.lumiagg.gestureevo.settings.ui.GestureAngleConfig
 import io.github.lumiagg.gestureevo.settings.ui.GestureAngleConfigBottomSheet
 import io.github.lumiagg.gestureevo.settings.ui.GestureAngleConfigCallback
@@ -33,10 +40,13 @@ import io.github.lumiagg.gestureevo.settings.ui.GestureTimingConfigCallback
 import io.github.lumiagg.gestureevo.settings.ui.GestureTypeSelectBottomSheet
 import io.github.lumiagg.gestureevo.settings.ui.GestureTypeSelectCallback
 import io.github.lumiagg.gestureevo.settings.ui.OnQuadrantClick
+import io.github.lumiagg.gestureevo.settings.ui.showColorPickerDialog
 import io.github.lumiagg.gestureevo.utils.DynamicColorUtils
 import io.github.lumiagg.gestureevo.utils.ScreenUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.math.ceil
 import java.util.Locale
@@ -44,6 +54,7 @@ import java.util.Locale
 class FreeTriggerConfigActivity : AppCompatActivity() {
     private lateinit var binding: FreeTriggerConfigBottomsheetBinding
     private lateinit var trigger: FreeTriggerConfig
+    private lateinit var triggerPreview: FreeTriggerEditorPreviewView
     private var pendingBatchEvents: List<GestureTypeEvent> = emptyList()
     private var deleted = false
     private lateinit var actionSelectionLauncher: ActivityResultLauncher<Intent>
@@ -55,6 +66,8 @@ class FreeTriggerConfigActivity : AppCompatActivity() {
     private var sizeAdjustMode = SizeAdjustMode.SMALL
     private var ignoreSizeSliderChange = false
     private var isShowingSizeRiskDialog = false
+    private val saveMutex = Mutex()
+    private val edgeIndicatorSample = TriggerEdgeIndicatorDrawable()
 
     private enum class SizeAdjustMode(val gain: Int) {
         SMALL(1),
@@ -69,15 +82,31 @@ class FreeTriggerConfigActivity : AppCompatActivity() {
         setContentView(binding.root)
         applySystemBarInsets()
 
-        val triggerJson = intent.getStringExtra(EXTRA_TRIGGER_JSON)
+        val triggerJson = savedInstanceState?.getString(STATE_TRIGGER_JSON)
+            ?: intent.getStringExtra(EXTRA_TRIGGER_JSON)
         trigger = FreeTriggerConfig.toModel(triggerJson ?: "") ?: run {
             finish()
             return
         }
+        triggerPreview = FreeTriggerEditorPreviewView(this)
+        addContentView(
+            triggerPreview,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
 
         registerSelectionLauncher()
         setupViews()
         isInitializingViews = false
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (::trigger.isInitialized) {
+            outState.putString(STATE_TRIGGER_JSON, trigger.toJson(format = false))
+        }
     }
 
     private fun applySystemBarInsets() {
@@ -112,7 +141,7 @@ class FreeTriggerConfigActivity : AppCompatActivity() {
     private fun createSliderTouchListener(onStop: (() -> Unit)? = null) = object : Slider.OnSliderTouchListener {
         override fun onStartTrackingTouch(slider: Slider) = Unit
         override fun onStopTrackingTouch(slider: Slider) {
-            onStop?.invoke() ?: saveTriggerConfig(onlyShowThisView = true)
+            onStop?.invoke() ?: saveTriggerConfig()
         }
     }
 
@@ -155,6 +184,7 @@ class FreeTriggerConfigActivity : AppCompatActivity() {
                 commitSizeChangeIfNeeded()
             })
             applySizeModeSelection(sizeAdjustMode, syncSliders = true)
+            bindEdgeIndicatorSettings()
 
             pieConfigQuadrant.setQuadrantState(trigger.getQuadrant())
             bindImmediateSaveListeners()
@@ -192,7 +222,7 @@ class FreeTriggerConfigActivity : AppCompatActivity() {
                                     GestureAngleStorge(s = it.startAngle, e = it.endAngle)
                             }
                             trigger.gestureAngleMap = angleMap
-                            saveTriggerConfig(onlyShowThisView = true)
+                            saveTriggerConfig()
                         }
                     }
                 ).show()
@@ -204,7 +234,7 @@ class FreeTriggerConfigActivity : AppCompatActivity() {
                     triggerConfig = trigger,
                     callback = object : GestureTimingConfigCallback {
                         override fun onTimingConfigChanged() {
-                            saveTriggerConfig(onlyShowThisView = true)
+                            saveTriggerConfig()
                         }
                     }
                 ).show()
@@ -233,10 +263,57 @@ class FreeTriggerConfigActivity : AppCompatActivity() {
             pieConfigQuadrant.onQuadrantClick = object : OnQuadrantClick {
                 override fun onQuadrantClick(quadrantClickedList: ArrayList<Boolean>) {
                     trigger.setQuadrant(quadrantClickedList)
-                    saveTriggerConfig(onlyShowThisView = true)
+                    saveTriggerConfig()
                 }
             }
         }
+    }
+
+    private fun bindEdgeIndicatorSettings() = with(binding) {
+        edgeIndicatorSwitch.isChecked = trigger.showEdgeIndicator
+        edgeIndicatorOptions.isVisible = trigger.showEdgeIndicator
+        edgeIndicatorPreview.foreground = edgeIndicatorSample
+        edgeIndicatorWidthSlider.apply {
+            valueFrom = FreeTriggerConfig.MIN_EDGE_INDICATOR_WIDTH_DP.toFloat()
+            valueTo = FreeTriggerConfig.MAX_EDGE_INDICATOR_WIDTH_DP.toFloat()
+            stepSize = 1f
+            value = trigger.resolvedEdgeIndicatorWidthDp().toFloat()
+            setLabelFormatter { getString(R.string.quick_setup_dp, it.toInt()) }
+            addOnChangeListener { _, newValue, fromUser ->
+                if (!fromUser) return@addOnChangeListener
+                trigger.edgeIndicatorWidthDp = newValue.toInt()
+                triggerImmediateSave()
+            }
+        }
+        edgeIndicatorSwitch.setOnCheckedChangeListener { _, enabled ->
+            trigger.showEdgeIndicator = enabled
+            edgeIndicatorOptions.isVisible = enabled
+            triggerImmediateSave()
+        }
+        edgeIndicatorColorRow.setOnClickListener {
+            showColorPickerDialog(
+                activity = this@FreeTriggerConfigActivity,
+                initialColor = trigger.edgeIndicatorColor
+                    ?: defaultTriggerIndicatorColor(this@FreeTriggerConfigActivity),
+                onColorSelected = { color ->
+                    trigger.edgeIndicatorColor = color
+                    triggerImmediateSave()
+                },
+                onColorPreview = ::refreshTriggerPreview,
+            ).setOnDismissListener { refreshTriggerPreview() }
+        }
+        refreshTriggerPreview()
+    }
+
+    private fun refreshTriggerPreview(previewColor: Int? = null) {
+        val color = previewColor ?: trigger.edgeIndicatorColor ?: defaultTriggerIndicatorColor(this)
+        edgeIndicatorSample.update(
+            color = color,
+            widthPx = trigger.resolvedEdgeIndicatorWidthDp() * resources.displayMetrics.density,
+            edges = TriggerIndicatorEdges.LEFT,
+        )
+        binding.edgeIndicatorColorRow.setSwatchColor(color)
+        triggerPreview.update(trigger, pendingWidth, pendingHeight, color)
     }
 
     private fun bindImmediateSaveListeners() {
@@ -262,10 +339,12 @@ class FreeTriggerConfigActivity : AppCompatActivity() {
             widthSlider.addOnChangeListener { slider, _, fromUser ->
                 if (!fromUser || ignoreSizeSliderChange) return@addOnChangeListener
                 pendingWidth = sliderValueToActual(slider.value)
+                refreshTriggerPreview()
             }
             heightSlider.addOnChangeListener { slider, _, fromUser ->
                 if (!fromUser || ignoreSizeSliderChange) return@addOnChangeListener
                 pendingHeight = sliderValueToActual(slider.value)
+                refreshTriggerPreview()
             }
             sizeModeChipGroup.setOnCheckedStateChangeListener { _, checkedIds ->
                 if (isInitializingViews || checkedIds.isEmpty()) return@setOnCheckedStateChangeListener
@@ -321,15 +400,15 @@ class FreeTriggerConfigActivity : AppCompatActivity() {
     }
 
     private fun commitSizeChangeIfNeeded() {
-        if (deleted || isInitializingViews) return
+        if (deleted || isInitializingViews || isShowingSizeRiskDialog) return
+        if (pendingWidth == savedWidth && pendingHeight == savedHeight) return
         val reasons = getSizeRiskReasons(pendingWidth, pendingHeight)
         if (reasons.isEmpty()) {
             savedWidth = pendingWidth
             savedHeight = pendingHeight
-            saveTriggerConfig(onlyShowThisView = true)
+            saveTriggerConfig()
             return
         }
-        if (isShowingSizeRiskDialog) return
         isShowingSizeRiskDialog = true
         AlertDialog.Builder(this)
             .setTitle(R.string.free_trigger_size_risk_title)
@@ -339,18 +418,15 @@ class FreeTriggerConfigActivity : AppCompatActivity() {
                     reasons.joinToString("、")
                 )
             )
-            .setNegativeButton(android.R.string.cancel) { dialog, _ ->
-                dialog.dismiss()
-                restoreSavedSize()
-            }
-            .setPositiveButton(R.string.free_trigger_size_risk_confirm) { dialog, _ ->
-                dialog.dismiss()
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.free_trigger_size_risk_confirm) { _, _ ->
                 savedWidth = pendingWidth
                 savedHeight = pendingHeight
-                saveTriggerConfig(onlyShowThisView = true)
+                saveTriggerConfig()
             }
             .setOnDismissListener {
                 isShowingSizeRiskDialog = false
+                restoreSavedSize()
             }
             .show()
     }
@@ -359,6 +435,7 @@ class FreeTriggerConfigActivity : AppCompatActivity() {
         pendingWidth = savedWidth
         pendingHeight = savedHeight
         syncSizeSlidersFromPending()
+        refreshTriggerPreview()
     }
 
     private fun getSizeRiskReasons(widthDp: Int, heightDp: Int): List<String> {
@@ -386,7 +463,7 @@ class FreeTriggerConfigActivity : AppCompatActivity() {
 
     private fun triggerImmediateSave() {
         if (isInitializingViews || deleted) return
-        saveTriggerConfig(onlyShowThisView = true)
+        saveTriggerConfig()
     }
 
     private fun showBlacklistSelection() {
@@ -397,7 +474,7 @@ class FreeTriggerConfigActivity : AppCompatActivity() {
                 BlackListWithNoDBSelectAPPBottomSheet.BlackListSelectAPPCallBack {
                 override fun selectCompleted(blackList: List<String>) {
                     trigger.blackList = blackList
-                    saveTriggerConfig(onlyShowThisView = true)
+                    saveTriggerConfig()
                 }
             },
             blackList = ArrayList(trigger.blackList),
@@ -412,7 +489,7 @@ class FreeTriggerConfigActivity : AppCompatActivity() {
                 BlackListWithNoDBSelectAPPBottomSheet.BlackListSelectAPPCallBack {
                 override fun selectCompleted(blackList: List<String>) {
                     trigger.whiteList = blackList
-                    saveTriggerConfig(onlyShowThisView = true)
+                    saveTriggerConfig()
                 }
             },
             blackList = ArrayList(trigger.whiteList),
@@ -420,7 +497,7 @@ class FreeTriggerConfigActivity : AppCompatActivity() {
         ).show()
     }
 
-    private fun saveTriggerConfig(onlyShowThisView: Boolean) {
+    private fun saveTriggerConfig() {
         with(binding) {
             trigger.name = nameInput.text.toString()
             trigger.setState(FreeTriggerConfig.FLAG_PORTRAIT, portraitChip.isChecked)
@@ -429,8 +506,8 @@ class FreeTriggerConfigActivity : AppCompatActivity() {
             trigger.setState(FreeTriggerConfig.FLAG_WHITELIST, whitelistChip.isChecked)
             trigger.xRelativeValue = xPositionSlider.value
             trigger.yRelativeValue = yPositionSlider.value
-            trigger.width = pendingWidth
-            trigger.height = pendingHeight
+            trigger.width = savedWidth
+            trigger.height = savedHeight
             trigger.setState(FreeTriggerConfig.FLAG_MIRROR, mirrorSwitch.isChecked)
             trigger.setState(FreeTriggerConfig.FLAG_BELOW_KEYBOARD, belowKeyboardSwitch.isChecked)
             trigger.setState(
@@ -440,14 +517,15 @@ class FreeTriggerConfigActivity : AppCompatActivity() {
             trigger.setState(FreeTriggerConfig.FLAG_FEEDBACK, feedbackSwitch.isChecked)
             trigger.setQuadrant(pieConfigQuadrant.getQuadrantClickedList())
         }
+        refreshTriggerPreview()
 
+        val snapshot = trigger.copy()
         lifecycleScope.launch {
-            FreeTriggerDataManager.updateTrigger(this@FreeTriggerConfigActivity, trigger)
-            if (onlyShowThisView) {
-                produceFreeTriggerEvent(FreeTriggerEvent(isConfig = true, configTrigger = trigger))
-            } else {
-                produceFreeTriggerEvent(FreeTriggerEvent(isConfig = true))
+            val saved = saveMutex.withLock {
+                FreeTriggerDataManager.updateTrigger(this@FreeTriggerConfigActivity, snapshot)
             }
+            if (!saved) return@launch
+            produceFreeTriggerEvent(FreeTriggerEvent())
             setResult(RESULT_OK)
         }
     }
@@ -500,6 +578,7 @@ class FreeTriggerConfigActivity : AppCompatActivity() {
 
     companion object {
         private const val EXTRA_TRIGGER_JSON = "extra_trigger_json"
+        private const val STATE_TRIGGER_JSON = "state_trigger_json"
 
         fun createIntent(context: Context, trigger: FreeTriggerConfig): Intent {
             return Intent(context, FreeTriggerConfigActivity::class.java).apply {

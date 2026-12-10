@@ -13,7 +13,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class FreeTriggerEvent(
-    val isConfig: Boolean,
+    val isConfig: Boolean? = null,
     val configTrigger: FreeTriggerConfig? = null,
     val orientation: Int? = null,
     val isEnable: Boolean? = null,
