@@ -1,7 +1,6 @@
 package io.github.lumiagg.gestureevo.settings.ui
 
 import android.app.Activity
-import android.content.Intent
 import android.view.View
 import android.widget.TextView
 import androidx.lifecycle.LifecycleCoroutineScope
@@ -16,6 +15,7 @@ import io.github.lumiagg.gestureevo.db.DatabaseManager
 import io.github.lumiagg.gestureevo.db.getAPPDao
 import io.github.lumiagg.gestureevo.sideappindex.loadSideAppIndexCandidates
 import io.github.lumiagg.gestureevo.utils.ToastHelper
+import io.github.lumiagg.gestureevo.utils.shortcuts.queryLegacyShortcutProviders
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -26,11 +26,11 @@ class DefaultSelectAPPBottomSheet(activity: Activity, coroutineScope: LifecycleC
 
 class ShortcutSelectAPPBottomSheet(activity: Activity, coroutineScope: LifecycleCoroutineScope,
     selectAPPCallBack: SelectAPPCallBack) : BaseSelectAPPBottomSheet(activity, coroutineScope, selectAPPCallBack) {
-    override suspend fun queryApps(flag: Int): List<APPModel> = activity.packageManager
-        .queryIntentActivities(Intent("android.intent.action.CREATE_SHORTCUT"), 0)
-        .mapNotNull { getAPPDao().findByPkg(it.activityInfo.packageName) }
+    override suspend fun queryApps(flag: Int): List<APPModel> = queryLegacyShortcutProviders(activity)
+        .map { it.activityInfo.packageName }
+        .distinct()
+        .mapNotNull { getAPPDao().findByPkg(it) }
         .filter { it.getState(flag) }
-        .distinctBy { it.pkgName to it.userId }
 }
 
 class SelectActivityBottomSheet(activity: Activity, coroutineScope: LifecycleCoroutineScope,
