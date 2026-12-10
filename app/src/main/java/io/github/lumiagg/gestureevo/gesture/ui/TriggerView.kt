@@ -3,6 +3,7 @@ package io.github.lumiagg.gestureevo.gesture.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
@@ -109,6 +110,9 @@ class TriggerView @JvmOverloads constructor(
     var enabledOrientation = true
     var enabledPackage = true
     var isMirror = false
+    internal var indicatorEdges = TriggerIndicatorEdges.NONE
+
+    private val edgeIndicator by lazy { TriggerEdgeIndicatorDrawable() }
 
     private val exclusionRects = mutableListOf<Rect>()
     private val gestureHandler = Handler(Looper.getMainLooper())
@@ -127,6 +131,20 @@ class TriggerView @JvmOverloads constructor(
 
         // Initialize exclusion regions
         updateExclusionRects()
+    }
+
+    internal fun updateTriggerAppearance(highlightColor: Int?, showEdgeIndicator: Boolean) {
+        setBackgroundColor(highlightColor ?: Color.TRANSPARENT)
+        if (!showEdgeIndicator || indicatorEdges == TriggerIndicatorEdges.NONE) {
+            if (foreground != null) foreground = null
+            return
+        }
+        edgeIndicator.update(
+            color = triggerConfig.edgeIndicatorColor ?: defaultTriggerIndicatorColor(context),
+            widthPx = triggerConfig.resolvedEdgeIndicatorWidthDp() * resources.displayMetrics.density,
+            edges = indicatorEdges,
+        )
+        if (foreground !== edgeIndicator) foreground = edgeIndicator
     }
 
     private fun updateExclusionRects() {
