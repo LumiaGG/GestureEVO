@@ -162,13 +162,23 @@
     app:layout_constraintEnd_toEndOf="parent"
     app:layout_constraintStart_toStartOf="parent"
     app:strokeColor="?attr/colorOutlineVariant">
-    <io.github.lumiagg.gestureevo.search.QuickSearchEnginePager
-      android:id="@+id/engine_pager"
+    <LinearLayout
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
-      android:overScrollMode="never"
-      android:paddingHorizontal="4dp"
-      android:paddingVertical="8dp"
-      tools:itemCount="5" />
+      android:orientation="vertical">
+      <io.github.lumiagg.gestureevo.search.QuickSearchEnginePager
+        android:id="@+id/engine_pager"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:overScrollMode="never"
+        android:paddingHorizontal="4dp"
+        android:paddingVertical="8dp"
+        tools:itemCount="5" />
+      <io.github.lumiagg.gestureevo.search.SearchBottomBarView
+        android:id="@+id/search_bottom_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:visibility="gone" />
+    </LinearLayout>
   </com.google.android.material.card.MaterialCardView>
 </androidx.constraintlayout.widget.ConstraintLayout>

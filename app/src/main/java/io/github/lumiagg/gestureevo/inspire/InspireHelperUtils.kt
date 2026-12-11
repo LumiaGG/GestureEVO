@@ -29,6 +29,7 @@ import io.github.lumiagg.gestureevo.settings.InspireSettingsActivity.Companion.K
 import io.github.lumiagg.gestureevo.settings.InspireSettingsActivity.Companion.KEY_SEARCH_LINK
 import io.github.lumiagg.gestureevo.utils.ActionProxy
 import io.github.lumiagg.gestureevo.utils.ClipboardUtils
+import io.github.lumiagg.gestureevo.utils.CurrentPackageProvider
 import io.github.lumiagg.gestureevo.utils.GalleryImageManager
 import io.github.lumiagg.gestureevo.utils.ToastHelper
 import io.github.lumiagg.gestureevo.utils.readKey
@@ -286,22 +287,28 @@ object InspireHelperUtils {
             )
             return
         }
-        val intent = Intent().apply {
-            setPackage(pkg)
-            flags = Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK
-            type = "text/plain"
-            action = Intent.ACTION_PROCESS_TEXT
-            putExtra(Intent.EXTRA_PROCESS_TEXT, text)
+        val route = withContext(Dispatchers.IO) { TranslationApps.route(context, pkg) }
+        if (route == null) {
+            ToastHelper.showInUIThread(context, R.string.inspire_translation_app_not_found)
+            return
         }
+        val intent = TranslationApps.createIntent(route, pkg, text)
         withContext(Dispatchers.Main) {
             try {
                 context.startActivity(intent)
+                if (route == TranslationAppRoute.XIAOMI_PANEL) {
+                    val service = CurrentPackageProvider.accessibilityService() as? GestureService
+                    if (service?.xiaomiTranslationAutomation?.translate(text) != true) {
+                        offerXiaomiTranslationPaste(context, text)
+                    }
+                }
             } catch (ignored: ActivityNotFoundException) {
                 ToastHelper.showInUIThread(
                     context,
                     context.getString(R.string.inspire_translation_app_not_found)
                 )
             } catch (ignored: SecurityException) {
+                ToastHelper.showInUIThread(context, R.string.inspire_translation_app_not_found)
             }
         }
     }

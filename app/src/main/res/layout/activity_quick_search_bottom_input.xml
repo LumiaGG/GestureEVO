@@ -170,6 +170,11 @@
             android:paddingTop="2dp"
             android:paddingBottom="8dp"
             tools:itemCount="5" />
+          <io.github.lumiagg.gestureevo.search.SearchBottomBarView
+            android:id="@+id/search_bottom_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:visibility="gone" />
         </LinearLayout>
       </com.google.android.material.card.MaterialCardView>
     </io.github.lumiagg.gestureevo.search.QuickSearchBottomInputContent>

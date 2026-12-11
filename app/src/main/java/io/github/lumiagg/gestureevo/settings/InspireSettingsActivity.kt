@@ -42,6 +42,7 @@ import io.github.lumiagg.gestureevo.settings.ui.IntegerSliderBottomSheet
 import io.github.lumiagg.gestureevo.settings.ui.PointerTouchAreaOffsetBottomSheet
 import io.github.lumiagg.gestureevo.settings.ui.SelectAPPCallBack
 import io.github.lumiagg.gestureevo.settings.ui.SettingsChoiceRow
+import io.github.lumiagg.gestureevo.settings.ui.TranslationAppSelectBottomSheet
 import io.github.lumiagg.gestureevo.settings.ui.showEditTextBottomSheet
 import io.github.lumiagg.gestureevo.sideappindex.KEY_SIDE_APP_INDEX_REVERSE_LETTERS
 import io.github.lumiagg.gestureevo.utils.ToastHelper
@@ -622,14 +623,20 @@ class InspireSettingsActivity : AppCompatActivity() {
     }
 
     private fun openAppSelector(key: String, textView: TextView, clearButton: View) {
-        DefaultSelectAPPBottomSheet(this, lifecycleScope, object : SelectAPPCallBack {
+        val callback = object : SelectAPPCallBack {
             override fun selectCompleted(model: APPModel) {
                 updateSelectionRow(textView, clearButton, model.name)
                 lifecycleScope.launch {
                     settingsStore.saveKey(key, model.pkgName)
                 }
             }
-        }).show()
+        }
+        val selector = if (key == KEY_TRANSLATION_APP) {
+            TranslationAppSelectBottomSheet(this, lifecycleScope, callback)
+        } else {
+            DefaultSelectAPPBottomSheet(this, lifecycleScope, callback)
+        }
+        selector.show()
     }
 
     private fun showSearchConfigDialog() {

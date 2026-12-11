@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.database.Cursor
 import android.provider.ContactsContract
 import android.util.Log
 import android.widget.Toast
@@ -45,58 +44,14 @@ object ContactSearchHelper {
                 return@withContext
             }
             Log.d("ContactSearchHelper", "syncContactsToDatabase: ")
-            val contactsMap = linkedMapOf<Pair<Long, String>, ContactModel>()
-            val projection = arrayOf(
-                ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
-                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-                ContactsContract.CommonDataKinds.Phone.NUMBER,
-                ContactsContract.CommonDataKinds.Phone.PHOTO_URI
-            )
-
             runCatching {
-                val cursor: Cursor? = context.contentResolver.query(
-                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-                    projection,
-                    null,
-                    null,
-                    "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC"
-                )
-
-                cursor?.use {
-                    val idColumn =
-                        it.getColumnIndex(ContactsContract.CommonDataKinds.Phone.CONTACT_ID)
-                    val nameColumn =
-                        it.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
-                    val numberColumn =
-                        it.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
-                    val photoColumn =
-                        it.getColumnIndex(ContactsContract.CommonDataKinds.Phone.PHOTO_URI)
-
-                    while (it.moveToNext()) {
-                        val id = it.getLong(idColumn)
-                        val name = it.getString(nameColumn) ?: continue
-                        val number = it.getString(numberColumn) ?: ""
-                        val photoUri = it.getString(photoColumn)
-
-                        val normalizedNumber = normalizePhoneNumber(number)
-                        val contactNumberKey = id to normalizedNumber.ifEmpty { number }
-                        if (!contactsMap.containsKey(contactNumberKey)) {
-                            val contact = ContactModel().apply {
-                                this.contactId = id
-                                this.name = name
-                                this.phoneNumber = number
-                                this.photoUri = photoUri
-                            }
-                            contactsMap[contactNumberKey] = contact
-                        }
-                    }
-                }
+                val contacts = readContacts(context)
 
                 // Clear old records and insert refreshed contacts
                 val dao = getContactDao()
                 dao.deleteAll()
-                if (contactsMap.isNotEmpty()) {
-                    dao.insert(*contactsMap.values.toTypedArray())
+                if (contacts.isNotEmpty()) {
+                    dao.insert(*contacts.toTypedArray())
                 }
                 context.settingsStore.saveKey(
                     KEY_LAST_SYNC_CONTACT_TIME,
@@ -104,6 +59,50 @@ object ContactSearchHelper {
                 )
             }
         }
+
+    internal suspend fun loadContacts(context: Context, ids: Set<Long>? = null): List<ContactModel> =
+        withContext(Dispatchers.IO) {
+            if (!hasContactPermission(context)) return@withContext emptyList()
+            try {
+                ids?.chunked(500)?.flatMap { readContacts(context, it) } ?: readContacts(context)
+            } catch (_: SecurityException) {
+                emptyList()
+            }
+        }
+
+    private fun readContacts(context: Context, ids: List<Long>? = null): List<ContactModel> {
+        val phone = ContactsContract.CommonDataKinds.Phone.CONTENT_URI
+        val contactId = ContactsContract.CommonDataKinds.Phone.CONTACT_ID
+        val displayName = ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME
+        val number = ContactsContract.CommonDataKinds.Phone.NUMBER
+        val photo = ContactsContract.CommonDataKinds.Phone.PHOTO_URI
+        val projection = arrayOf(contactId, displayName, number, photo)
+        val selection = ids?.joinToString(prefix = "$contactId IN (", postfix = ")", separator = ",") { "?" }
+        val contacts = linkedMapOf<Pair<Long, String>, ContactModel>()
+        context.contentResolver.query(
+            phone, projection, selection, ids?.map(Long::toString)?.toTypedArray(), "$displayName ASC"
+        )?.use { cursor ->
+            val idColumn = cursor.getColumnIndexOrThrow(contactId)
+            val nameColumn = cursor.getColumnIndexOrThrow(displayName)
+            val numberColumn = cursor.getColumnIndexOrThrow(number)
+            val photoColumn = cursor.getColumnIndexOrThrow(photo)
+            while (cursor.moveToNext()) {
+                val id = cursor.getLong(idColumn)
+                val name = cursor.getString(nameColumn) ?: continue
+                val phoneNumber = cursor.getString(numberColumn).orEmpty()
+                val key = id to normalizePhoneNumber(phoneNumber).ifEmpty { phoneNumber }
+                contacts.getOrPut(key) {
+                    ContactModel().apply {
+                        this.contactId = id
+                        this.name = name
+                        this.phoneNumber = phoneNumber
+                        photoUri = cursor.getString(photoColumn)
+                    }
+                }
+            }
+        }
+        return contacts.values.toList()
+    }
 
     private fun getSystemContactsLastUpdate(context: Context): Long {
         var lastUpdate = 0L

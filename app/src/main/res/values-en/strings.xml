@@ -583,6 +583,9 @@
     <string name="inspire_qr_decode_error">Decode error: %1$s</string>
     <string name="inspire_translation_app_not_set">No translation app selected</string>
     <string name="inspire_translation_app_not_found">Translation app not found</string>
+    <string name="inspire_translation_paste_text">Text copied. Paste it into the translation field.</string>
+    <string name="inspire_translation_copy_failed">Couldn’t copy the text. Enter it in the translation field.</string>
+    <string name="inspire_translation_submit_manually">Text entered. Submit it in the translation panel.</string>
     <string name="inspire_search_target_app_invalid">Selected app cannot handle shared text</string>
     <string name="inspire_search_link_error">Failed to handle link</string>
     <string name="menu_search_app_info">App info</string>
