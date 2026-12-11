@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  android:background="@drawable/bg_settings_tile_quiet"
+  android:orientation="vertical"
+  android:paddingHorizontal="4dp"
+  android:paddingTop="4dp"
+  android:paddingBottom="8dp">
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:baselineAligned="false"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingHorizontal="8dp">
+
+    <TextView
+      android:id="@+id/pin_preview_hint"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_marginEnd="8dp"
+      android:layout_weight="1"
+      android:accessibilityLiveRegion="polite"
+      android:text="@string/search_bottom_bar_drag_to_sort"
+      android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
+      android:textColor="?attr/colorOnSurfaceVariant" />
+
+    <com.google.android.material.button.MaterialButton
+      android:id="@+id/add_pin"
+      style="@style/Widget.Material3.Button.IconButton.Outlined"
+      android:layout_width="48dp"
+      android:layout_height="48dp"
+      android:contentDescription="@string/search_bottom_bar_add_pin"
+      app:icon="@drawable/baseline_add_24"
+      app:iconGravity="textStart"
+      app:iconPadding="0dp" />
+
+    <com.google.android.material.button.MaterialButton
+      android:id="@+id/remove_pins"
+      style="@style/Widget.Material3.Button.IconButton.Outlined"
+      android:layout_width="48dp"
+      android:layout_height="48dp"
+      android:layout_marginStart="4dp"
+      android:checkable="true"
+      android:contentDescription="@string/menu_search_bottom_bar_unpin"
+      app:icon="@drawable/remove_24px"
+      app:iconGravity="textStart"
+      app:iconPadding="0dp" />
+  </LinearLayout>
+
+  <TextView
+    android:id="@+id/empty_pins"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingHorizontal="12dp"
+    android:paddingVertical="8dp"
+    android:text="@string/search_bottom_bar_empty_pins"
+    android:textAppearance="@style/TextAppearance.Material3.BodySmall"
+    android:textColor="?attr/colorOnSurfaceVariant" />
+
+  <androidx.recyclerview.widget.RecyclerView
+    android:id="@+id/pins_grid"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingVertical="4dp"
+    android:scrollbars="vertical"
+    android:visibility="gone" />
+</LinearLayout>

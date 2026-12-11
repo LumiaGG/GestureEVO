@@ -24,6 +24,7 @@ import io.github.lumiagg.gestureevo.drop.PressContentCapture
 import io.github.lumiagg.gestureevo.drop.GlobalPressDragSource
 import io.github.lumiagg.gestureevo.inspire.ManagedBitmap
 import io.github.lumiagg.gestureevo.inspire.PictureFloating
+import io.github.lumiagg.gestureevo.inspire.XiaomiTranslationAutomation
 import io.github.lumiagg.gestureevo.drop.DropPreferences.KEY_EXTERNAL_DROP_CONVERSION
 import io.github.lumiagg.gestureevo.drop.DropPreferences.KEY_EXTERNAL_DROP_ENABLED
 import io.github.lumiagg.gestureevo.drop.DropPreferences.KEY_EXTERNAL_DROP_POSITION
@@ -70,6 +71,7 @@ class GestureService : AccessibilityService(), CoroutineScope {
     private var externalDropFloating: ExternalDropFloating? = null
     private var externalDropSettingsJob: Job? = null
     private var globalPressDragSource: GlobalPressDragSource? = null
+    internal val xiaomiTranslationAutomation = XiaomiTranslationAutomation(this)
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         CurrentPackageProvider.onAccessibilityEvent(event)
@@ -80,6 +82,7 @@ class GestureService : AccessibilityService(), CoroutineScope {
     override fun onInterrupt() {
         gestureManager?.onAccessibilityInterrupted()
         globalPressDragSource?.cancel("accessibility_interrupted")
+        xiaomiTranslationAutomation.cancel()
         AppLogger.event(
             LogModule.SERVICE, "accessibility_interrupted",
             LogLevel.WARN)

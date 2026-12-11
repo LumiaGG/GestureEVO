@@ -25,6 +25,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.drake.brv.utils.models
 import com.drake.brv.utils.setup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -42,6 +43,7 @@ import io.github.lumiagg.gestureevo.gesture.ui.RoundImageTextView
 import io.github.lumiagg.gestureevo.inspire.InspireHelperUtils
 import io.github.lumiagg.gestureevo.search.config.SearchResult
 import io.github.lumiagg.gestureevo.settings.SearchEngineSettingsActivity.Companion.KEY_BOTTOM_INPUT_LAYOUT
+import io.github.lumiagg.gestureevo.settings.SearchEngineSettingsActivity.Companion.KEY_LONG_PRESS_APP_FREEZE
 import io.github.lumiagg.gestureevo.settings.SearchEngineSettingsActivity.Companion.KEY_RESULT_DOUBLE_COLUMN
 import io.github.lumiagg.gestureevo.settings.SearchEngineSettingsActivity.Companion.KEY_SEARCH_CONTACT
 import io.github.lumiagg.gestureevo.settings.SearchEngineSettingsActivity.Companion.KEY_SEARCH_DYNAMIC_SHORTCUTS
@@ -55,6 +57,7 @@ import io.github.lumiagg.gestureevo.utils.ClipboardUtils
 import io.github.lumiagg.gestureevo.utils.PhoneDetector
 import io.github.lumiagg.gestureevo.utils.PhoneDetector.PhoneMatch
 import io.github.lumiagg.gestureevo.utils.PinyinUtils
+import io.github.lumiagg.gestureevo.utils.SettingsSnapshotCache
 import io.github.lumiagg.gestureevo.utils.TextUtil
 import io.github.lumiagg.gestureevo.utils.ToastHelper
 import io.github.lumiagg.gestureevo.utils.UrlDetector
@@ -118,12 +121,20 @@ class SearchResultManager(
     private var lastResults: List<SearchResult> = emptyList()
     private var lastResultsQuery: String = ""
     private var lastRenderedResults: List<SearchResult>? = null
+    private var frozenApps = emptySet<String>()
     private var panelHeightAnimator: ValueAnimator? = null
     private var isTransitioning = false
     private var pendingResults: List<SearchResult>? = null
     private var revealingKeys: Set<String> = emptySet()
     private var revealProgress = 1f
     private var lastAvailablePanelHeight = -1
+    private val freezeAppearanceAttachListener = object : RecyclerView.OnChildAttachStateChangeListener {
+        override fun onChildViewAttachedToWindow(view: View) {
+            displayedAppResult(view)?.let { bindAppFreezeAppearance(view, it) }
+        }
+
+        override fun onChildViewDetachedFromWindow(view: View) = Unit
+    }
     private val availableSpaceLayoutListener =
         View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             onAvailableSpaceChanged()
@@ -176,6 +187,7 @@ class SearchResultManager(
                 firstFrame?.await()
                 inputWindowReady?.await()
                 initResultRecycler()
+                binding.resultRecycler.addOnChildAttachStateChangeListener(freezeAppearanceAttachListener)
                 activity.lifecycle.addObserver(object : DefaultLifecycleObserver {
                     override fun onStop(owner: LifecycleOwner) {
                         resultMenu?.dismiss()
@@ -184,9 +196,11 @@ class SearchResultManager(
 
                     override fun onDestroy(owner: LifecycleOwner) {
                         panelHeightAnimator?.cancel()
+                        binding.resultRecycler.removeOnChildAttachStateChangeListener(freezeAppearanceAttachListener)
                         binding.searchContainer.removeOnLayoutChangeListener(availableSpaceLayoutListener)
                         binding.topSearchCard.removeOnLayoutChangeListener(availableSpaceLayoutListener)
                         binding.bottomEngineCard.removeOnLayoutChangeListener(availableSpaceLayoutListener)
+                        binding.searchBottomBar.removeOnLayoutChangeListener(availableSpaceLayoutListener)
                     }
                 })
 
@@ -294,6 +308,7 @@ class SearchResultManager(
                     is SearchResult.GestureActionResult -> bindGestureActionResult(itemView, model)
                     is SearchResult.AppSettingsResult -> bindAppSettingsResult(itemView)
                 }
+                bindAppFreezeAppearance(itemView, model as? SearchResult.AppResult)
                 val functionIcon = itemView.findViewById<RoundImageTextView?>(R.id.function_icon)
                 val hasMenu = when (model) {
                     is SearchResult.ClearHistoryAction, is SearchResult.PasteImageResult -> false
@@ -328,7 +343,7 @@ class SearchResultManager(
 
             onLongClick(R.id.result_container) {
                 when (val result = getModel<SearchResult>()) {
-                    is SearchResult.AppResult -> openApp(result.app, true)
+                    is SearchResult.AppResult -> longPressApp(result.app)
                     is SearchResult.ShortcutResult -> openShortcut(result, true)
                     is SearchResult.HistoryResult -> removeHistory(result.text)
                     is SearchResult.ContactResult -> copyContactNumber(activity, result.contact)
@@ -338,7 +353,9 @@ class SearchResultManager(
             }
 
             onClick(R.id.function_icon) {
-                showResultOptions(getModel<SearchResult>(), itemView)
+                val result = getModel<SearchResult>()
+                val row = itemView
+                lifecycleScope.launch(uiDispatcher) { showResultOptions(result, row) }
             }
 
         }
@@ -353,6 +370,33 @@ class SearchResultManager(
         loadResultImage(itemView, { IconHelper.getIcon(activity, model.app.pkgName) }) { icon ->
             itemBinding.icon.setAppIcon(icon)
         }
+    }
+
+    internal fun setFrozenApps(packages: Set<String>) {
+        if (packages == frozenApps) return
+        val previous = frozenApps
+        frozenApps = packages
+        val recycler = binding.resultRecycler
+        for (index in 0 until recycler.childCount) {
+            val row = recycler.getChildAt(index)
+            val result = displayedAppResult(row) ?: continue
+            val pkg = result.app.pkgName
+            if ((pkg in previous) != (pkg in packages)) bindAppFreezeAppearance(row, result)
+        }
+    }
+
+    private fun displayedAppResult(row: View): SearchResult.AppResult? =
+        lastRenderedResults?.getOrNull(binding.resultRecycler.getChildAdapterPosition(row)) as? SearchResult.AppResult
+
+    private fun bindAppFreezeAppearance(itemView: View, result: SearchResult.AppResult?) {
+        val frozen = result != null && result.app.pkgName in frozenApps
+        itemView.findViewById<RoundImageTextView>(R.id.icon)?.setSearchAppIconFrozen(frozen)
+        itemView.findViewById<TextView>(R.id.result_text)?.contentDescription =
+            if (frozen) {
+                activity.getString(R.string.search_app_frozen_description, result.app.name)
+            } else {
+                null
+            }
     }
 
     private fun bindShortcutResult(itemView: View, model: SearchResult.ShortcutResult) {
@@ -572,6 +616,7 @@ class SearchResultManager(
         binding.searchContainer.addOnLayoutChangeListener(availableSpaceLayoutListener)
         binding.topSearchCard.addOnLayoutChangeListener(availableSpaceLayoutListener)
         binding.bottomEngineCard.addOnLayoutChangeListener(availableSpaceLayoutListener)
+        binding.searchBottomBar.addOnLayoutChangeListener(availableSpaceLayoutListener)
     }
 
     internal fun onAvailableSpaceChanged() {
@@ -603,6 +648,7 @@ class SearchResultManager(
         // could otherwise replace the contents after they have already faded in.
         binding.resultRecycler.models = results
         lastRenderedResults = results
+        activity.appFreezeController.trackResults(results)
     }
 
     private fun updateRevealingItems() {
@@ -621,12 +667,22 @@ class SearchResultManager(
     private fun maxResultPanelHeight(): Int {
         val contentHeight = maxFlexibleContentHeight() ?: return Int.MAX_VALUE
         val engineCard = binding.bottomEngineCard
-        val engineSpace = if (engineCard.isVisible) {
-            engineCard.measuredHeight + engineCardMargin()
-        } else {
-            0
+        val engineSpace = when {
+            binding.searchBottomBar.isVisible -> bottomBarSpace(contentHeight)
+            engineCard.isVisible -> engineCard.measuredHeight + engineCardMargin()
+            else -> 0
         }
         return (contentHeight - engineSpace).coerceAtLeast(0)
+    }
+
+    private fun bottomBarSpace(contentHeight: Int): Int {
+        val card = binding.bottomEngineCard
+        val bar = binding.searchBottomBar
+        val overhead = engineCardMargin() + card.paddingTop + card.paddingBottom
+        val resultRowHeight = activity.resources.getDimensionPixelSize(R.dimen.search_result_row_min_height)
+        val limit = bottomBarHeightLimit(contentHeight - overhead, resultRowHeight, lastResults.isNotEmpty())
+        bar.heightLimit = limit
+        return overhead + minOf(bar.preferredHeight, limit)
     }
 
     private fun engineCardMargin(): Int {
@@ -1041,6 +1097,30 @@ class SearchResultManager(
         }
     }
 
+    internal fun openBottomBarResult(result: SearchResult, longPress: Boolean) {
+        if (!activity.canExecuteSearch) return
+        when (result) {
+            is SearchResult.AppResult -> if (longPress) longPressApp(result.app) else openApp(result.app, false)
+            is SearchResult.ShortcutResult -> openShortcut(result, longPress)
+            is SearchResult.ContactResult -> {
+                if (ContactSearchHelper.hasContactPermission(activity)) callContact(activity, result.contact)
+            }
+            else -> Unit
+        }
+    }
+
+    private fun longPressApp(model: APPModel) {
+        lifecycleScope.launch(uiDispatcher) {
+            val prefs = SettingsSnapshotCache.current ?: activity.settingsStore.data.first()
+            if (!activity.canExecuteSearch) return@launch
+            if (model.pkgName != activity.packageName && prefs.readKey(KEY_LONG_PRESS_APP_FREEZE, false)) {
+                activity.appFreezeController.toggle(model)
+            } else {
+                openApp(model, true)
+            }
+        }
+    }
+
     private fun openApp(model: APPModel, freeform: Boolean) {
         lifecycleScope.launch(uiDispatcher) {
             val link = uriBuilder(GestureActionType.OPEN_APP)
@@ -1079,12 +1159,18 @@ class SearchResultManager(
 
     private fun normalizePinQuery(query: String): String = query.trim().lowercase(Locale.ROOT)
 
-    private fun showResultOptions(result: SearchResult, itemView: View) {
+    private suspend fun showResultOptions(result: SearchResult, itemView: View) {
         val resultKey = result.pinKey() ?: return
         // Capture the displayed query so an input change cannot pin a result for another query.
         val query = lastResultsQuery
         val pinned = resultKey in displayedPinOrder
         val anchorView = itemView.findViewById<View>(R.id.function_icon)
+        val bottomBarGroup = result.bottomBarGroup()
+        val bottomBarPinned = if (bottomBarGroup != null) {
+            resultKey in SearchBottomBarPreferences.observeKeys(activity, bottomBarGroup).first()
+        } else {
+            false
+        }
         val actions = buildList {
             if (result is SearchResult.AppResult) {
                 add(ActionTextMenuItem(activity.getString(R.string.menu_search_app_info)) {
@@ -1109,6 +1195,23 @@ class SearchResultManager(
             ) {
                 setResultPinned(query, resultKey, !pinned)
             })
+            if (bottomBarGroup != null) {
+                val title = if (bottomBarPinned) R.string.menu_search_bottom_bar_unpin
+                    else R.string.menu_search_bottom_bar_pin
+                add(ActionTextMenuItem(activity.getString(title)) {
+                    lifecycleScope.launch(uiDispatcher) {
+                        try {
+                            SearchBottomBarPreferences.setPinned(
+                                activity, bottomBarGroup, resultKey, !bottomBarPinned
+                            )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: java.io.IOException) {
+                            ToastHelper.showInUIThread(activity.applicationContext, R.string.search_bottom_bar_update_failed)
+                        }
+                    }
+                })
+            }
             add(ActionTextMenuItem(activity.getString(R.string.menu_search_result_hide), destructive = true) {
                 hideResult(result)
             })

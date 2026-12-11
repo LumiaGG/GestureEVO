@@ -64,6 +64,7 @@ class RoundImageTextView @JvmOverloads constructor(
     var applyGlobalImageRoundPercent = true
 
     private var isUsingBackplate = false
+    private var backplateIconInset: Int? = null
     private var transparentBackground = false
     private var usesSelectionBackground = false
     private var elevationBeforeTransparentBackground: Float? = null
@@ -95,7 +96,7 @@ class RoundImageTextView @JvmOverloads constructor(
 
     fun refreshTheme() {
         if (isUsingBackplate) {
-            setImageWithBackplate(imageFilterView.drawable)
+            setImageWithBackplate(imageFilterView.drawable, iconInset = backplateIconInset)
         }
         _textView?.takeIf { it.isVisible }?.setTextColor(DynamicColorUtils.onPrimaryContainerColor)
         _badgeView?.let(::updateBadgeAppearance)
@@ -342,6 +343,7 @@ class RoundImageTextView @JvmOverloads constructor(
         iconInset: Int? = null,
     ) {
         isUsingBackplate = true
+        backplateIconInset = iconInset
         val icon = drawable.mutate()
         val backplate = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
@@ -356,12 +358,7 @@ class RoundImageTextView @JvmOverloads constructor(
             backplateInset,
             backplateInset
         )
-        imageFilterView.setPadding(
-            resolvedIconInset,
-            resolvedIconInset,
-            resolvedIconInset,
-            resolvedIconInset
-        )
+        applyBackplateIconInset(resolvedIconInset)
         imageFilterView.setImageDrawable(icon)
         if (tintColor != null) {
             imageFilterView.imageTintMode = android.graphics.PorterDuff.Mode.SRC_IN
@@ -376,6 +373,16 @@ class RoundImageTextView @JvmOverloads constructor(
         if (applyGlobalImageRoundPercent) {
             setImageRoundPercent(IconHelper.iconImageRoundPercent)
         }
+    }
+
+    internal fun updateBackplateIconInset(inset: Int) {
+        if (!isUsingBackplate || backplateIconInset == inset) return
+        backplateIconInset = inset
+        applyBackplateIconInset(inset)
+    }
+
+    private fun applyBackplateIconInset(inset: Int) {
+        imageFilterView.setPadding(inset, inset, inset, inset)
     }
 
     fun copyImagePresentationFrom(source: RoundImageTextView) {

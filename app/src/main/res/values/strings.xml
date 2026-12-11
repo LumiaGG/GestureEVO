@@ -646,6 +646,9 @@
     <string name="inspire_qr_decode_error">解码错误: %1$s</string>
     <string name="inspire_translation_app_not_set">未设置翻译应用</string>
     <string name="inspire_translation_app_not_found">未找到翻译应用</string>
+    <string name="inspire_translation_paste_text">原文已复制，请粘贴到翻译输入框</string>
+    <string name="inspire_translation_copy_failed">无法复制原文，请在翻译输入框中输入</string>
+    <string name="inspire_translation_submit_manually">原文已填入，请手动提交翻译</string>
     <string name="inspire_search_target_app_invalid">指定应用无法处理发送到文本</string>
     <string name="inspire_search_link_error">link处理错误</string>
     <string name="menu_search_app_info">应用信息</string>
