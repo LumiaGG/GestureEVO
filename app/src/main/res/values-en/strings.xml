@@ -414,6 +414,7 @@
     <string name="pin_pool_action_unpin">Unpin</string>
     <string name="pin_pool_action_repin">Repin</string>
     <string name="pin_pool_action_tokenize">Tokenize</string>
+    <string name="pin_pool_action_edit">Edit</string>
     <string name="pin_pool_action_copy">Copy</string>
     <string name="pin_action_rotate">Rotate 90°</string>
     <string name="pin_pool_action_share">Share</string>
@@ -729,6 +730,10 @@
     <string name="pin_pool_title">Pin Pool</string>
     <string name="pin_pool_text_not_found">No text content found</string>
     <string name="pin_pool_image_read_failed">Unable to read image</string>
+    <string name="pin_pool_edit_saved">Pin image updated</string>
+    <string name="pin_pool_edit_recreated">The original Pin was removed, so it was saved as a new Pin</string>
+    <string name="pin_pool_edit_save_failed">Could not save, the original image is unchanged</string>
+    <string name="pin_pool_edit_too_large">This image is too large to edit</string>
     <string name="pin_pool_clear_title">Clear "%1$s"</string>
     <string name="pin_pool_clear_message">Unpinned items in "%1$s" will be deleted (images cannot be restored). Pinned items are kept. Continue?</string>
     <string name="pin_pool_cancel">Cancel</string>
