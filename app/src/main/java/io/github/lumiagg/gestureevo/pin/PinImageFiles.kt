@@ -19,6 +19,30 @@ internal fun deletePinImageFile(directory: File, path: String?): Boolean =
         resolvePinImageFile(directory, path)?.takeIf { it.isFile }?.delete() ?: false
     }.getOrDefault(false)
 
+/** Writes a new Pin image under [fileName]; a failed write leaves nothing behind. */
+internal fun writePinImageFile(directory: File, fileName: String, write: (File) -> Boolean): File? {
+    val file = File(directory, fileName)
+    // Anything that would not end up as a direct child of the image directory must not reach the cleanup below.
+    if (file.canonicalFile.parentFile != directory.canonicalFile) return null
+    val written = runCatching { write(file) && file.length() > 0L }.getOrDefault(false)
+    if (!written) file.delete()
+    return file.takeIf { written }
+}
+
+/**
+ * Hands a freshly written Pin image to [commit], the step that makes a Pin row reference it.
+ * Unless exactly one row takes the image over, the file is reclaimed so it cannot be left orphaned.
+ */
+internal suspend fun commitPinImageFile(replacement: File, commit: suspend (File) -> Int): Boolean {
+    var taken = false
+    try {
+        taken = commit(replacement) == 1
+    } finally {
+        if (!taken) replacement.delete()
+    }
+    return taken
+}
+
 internal fun normalizePinImagePath(directory: File, item: PinPoolItem): PinPoolItem? =
     if (item.type == PinType.IMAGE) {
         resolvePinImageFile(directory, item.imagePath)?.let { item.copy(imagePath = it.path) }

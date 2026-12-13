@@ -62,6 +62,7 @@ import io.github.lumiagg.gestureevo.gesture.SearchEvent
 import io.github.lumiagg.gestureevo.inspire.ClipboardToInspireActivityUtils
 import io.github.lumiagg.gestureevo.inspire.InspireHelperUtils
 import io.github.lumiagg.gestureevo.inspire.ManagedBitmap
+import io.github.lumiagg.gestureevo.inspire.imageeditor.InspireImageEditorActivity
 import io.github.lumiagg.gestureevo.ocr.ScreenOcr
 import io.github.lumiagg.gestureevo.search.InjectionTask
 import io.github.lumiagg.gestureevo.settings.AppearanceSettingsActivity.Companion.KEY_PIN_POOL_BACKGROUND_BLUR
@@ -115,6 +116,7 @@ class PinPoolFloating : AppCompatActivity() {
     private var dragTargetPosition = EXTERNAL_DROP_POSITION_BOTTOM
     private var preparedDragItemId: String? = null
     private var preparedDragUri: Uri? = null
+    private var editedImagePath: String? = null
     private val imageBoundsCache = mutableMapOf<String, Pair<Int, Int>>()
     private val previewBitmapCache = object : LruCache<String, Bitmap>(previewCacheSizeKb()) {
         override fun sizeOf(key: String, value: Bitmap): Int {
@@ -434,6 +436,9 @@ class PinPoolFloating : AppCompatActivity() {
     }
 
     private fun loadPins() = lifecycleScope.launch(Dispatchers.Main) {
+        // An edited Pin points at a new file, so release the preview kept for the previous one.
+        editedImagePath?.let(::evictImagePreviewCache)
+        editedImagePath = null
         val items = withContext(Dispatchers.IO) {
             PinPoolStore.sortPins(PinPoolStore.loadPinsForDisplay(this@PinPoolFloating))
         }
@@ -877,34 +882,52 @@ class PinPoolFloating : AppCompatActivity() {
             backgroundBlurEnabled = pinPoolBackgroundBlurEnabled,
         ).show(
             anchorView,
-            listOf(
-                ActionTextMenuItem(pinTitle) {
+            buildList {
+                add(ActionTextMenuItem(pinTitle) {
                     togglePin(item)
-                },
-                ActionTextMenuItem(getString(R.string.pin_pool_action_repin)) {
+                })
+                add(ActionTextMenuItem(getString(R.string.pin_pool_action_repin)) {
                     repin(item)
-                },
-                ActionTextMenuItem(getString(R.string.pin_pool_action_tokenize)) {
+                })
+                add(ActionTextMenuItem(getString(R.string.pin_pool_action_tokenize)) {
                     lifecycleScope.launch(Dispatchers.Main) {
                         tokenizeItem(item)
                     }
-                },
-                ActionTextMenuItem(getString(R.string.pin_pool_action_copy)) {
-                    copyPinContent(item)
-                },
-                ActionTextMenuItem(getString(R.string.pin_pool_action_share)) {
-                    sharePinContent(item)
-                },
-                ActionTextMenuItem(getString(R.string.pin_pool_action_reminder)) {
-                    startReminderFlow(item)
-                },
-                ActionTextMenuItem(
-                    label = getString(R.string.pin_pool_action_delete),
-                    destructive = true
-                ) {
-                    deletePin(item)
+                })
+                if (item.type == PinType.IMAGE) {
+                    add(ActionTextMenuItem(getString(R.string.pin_pool_action_edit)) {
+                        editPinImage(item)
+                    })
                 }
-            )
+                add(ActionTextMenuItem(getString(R.string.pin_pool_action_copy)) {
+                    copyPinContent(item)
+                })
+                add(ActionTextMenuItem(getString(R.string.pin_pool_action_share)) {
+                    sharePinContent(item)
+                })
+                add(ActionTextMenuItem(getString(R.string.pin_pool_action_reminder)) {
+                    startReminderFlow(item)
+                })
+                add(
+                    ActionTextMenuItem(
+                        label = getString(R.string.pin_pool_action_delete),
+                        destructive = true
+                    ) {
+                        deletePin(item)
+                    }
+                )
+            }
+        )
+    }
+
+    private fun editPinImage(item: PinPoolItem) {
+        val path = item.imagePath ?: return
+        editedImagePath = path
+        // A dedicated task keeps the editor off the app's main task, so closing it returns to the Pin pool.
+        startActivity(
+            Intent(this, InspireImageEditorActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+                .putExtra(InspireImageEditorActivity.EXTRA_EDIT_PIN_ID, item.id)
         )
     }
 

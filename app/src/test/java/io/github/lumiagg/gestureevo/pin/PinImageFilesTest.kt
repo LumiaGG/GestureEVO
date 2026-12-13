@@ -1,12 +1,14 @@
 package io.github.lumiagg.gestureevo.pin
 
 import io.github.lumiagg.gestureevo.utils.rebaseBackupFilePaths
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 
 class PinImageFilesTest {
@@ -100,6 +102,85 @@ class PinImageFilesTest {
         val normalized = validatePinImagePaths(directory, listOf(item)).single()
         assertNull(normalized.imagePath)
         assertEquals("hello", normalized.text)
+    }
+
+    @Test fun replacementImageIsWrittenUnderItsOwnName() {
+        val directory = temporary.newFolder("pin_pool")
+        File(directory, "pin_old.png").writeText("old")
+
+        val replacement = writePinImageFile(directory, "pin_new.png") { it.writeText("new"); true }
+
+        assertEquals("new", replacement!!.readText())
+        assertEquals(listOf("pin_new.png", "pin_old.png"), directory.listFiles()!!.map { it.name }.sorted())
+    }
+
+    @Test fun failedReplacementLeavesNothingBehind() {
+        val directory = temporary.newFolder("pin_pool")
+        val writes = listOf<(File) -> Boolean>(
+            { false },
+            { it.writeText(""); true },
+            { throw IOException("disk full") },
+        )
+
+        writes.forEach { write ->
+            assertNull(writePinImageFile(directory, "pin_new.png", write))
+
+            assertTrue(directory.listFiles()!!.isEmpty())
+        }
+    }
+
+    @Test fun replacementCannotEscapeThePinDirectory() {
+        val directory = temporary.newFolder("pin_pool")
+        val outsider = File(temporary.newFolder("pin_pool_other"), "image.png").apply { writeText("keep") }
+        var written = false
+
+        for (fileName in listOf("../pin_pool_other/image.png", "", ".", "..", "nested/image.png")) {
+            assertNull(
+                "accepted $fileName",
+                writePinImageFile(directory, fileName) {
+                    it.writeText("new")
+                    written = true
+                    true
+                }
+            )
+        }
+
+        assertFalse(written)
+        assertEquals("keep", outsider.readText())
+        assertTrue(directory.isDirectory)
+        assertTrue(directory.listFiles()!!.isEmpty())
+    }
+
+    @Test fun replacementIsKeptOnceAPinRowTookItOver() {
+        val directory = temporary.newFolder("pin_pool")
+        val replacement = writePinImageFile(directory, "pin_new.png") { it.writeText("new"); true }!!
+
+        assertTrue(runBlocking { commitPinImageFile(replacement) { 1 } })
+
+        assertEquals("new", replacement.readText())
+    }
+
+    @Test fun replacementNoPinRowTookOverIsReclaimed() {
+        val directory = temporary.newFolder("pin_pool")
+
+        for (rows in listOf(0, 2)) {
+            val replacement = File(directory, "pin_new.png").apply { writeText("new") }
+
+            assertFalse(runBlocking { commitPinImageFile(replacement) { rows } })
+
+            assertFalse(replacement.exists())
+        }
+    }
+
+    @Test fun failedCommitReclaimsTheReplacementAndSurfaces() {
+        val directory = temporary.newFolder("pin_pool")
+        val replacement = File(directory, "pin_new.png").apply { writeText("new") }
+
+        assertThrows(IOException::class.java) {
+            runBlocking { commitPinImageFile(replacement) { throw IOException("disk full") } }
+        }
+
+        assertFalse(replacement.exists())
     }
 
     private fun imagePin(path: String?) = PinPoolItem(id = "image", type = PinType.IMAGE, imagePath = path)
