@@ -93,14 +93,23 @@ internal class GestureMainFloating(
 
     @SuppressLint("ClickableViewAccessibility")
     private fun initFloatingWindow() {
-        layoutParams.configureAccessibilityOverlay(
+        val needsBlurVisibilityWorkaround = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA
+        var flags =
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                    WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                    WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+        if (needsBlurVisibilityWorkaround) {
+            flags = flags or WindowManager.LayoutParams.FLAG_DIM_BEHIND
+        }
+        layoutParams.configureAccessibilityOverlay(
+            flags,
             title = "GestureEVO:GestureMainFloating",
         )
+        if (needsBlurVisibilityWorkaround) {
+            layoutParams.dimAmount = ANDROID_16_BLUR_DIM_AMOUNT
+        }
     }
 
     private var sourceTriggerTag: String? = null
@@ -908,6 +917,16 @@ internal class GestureMainFloating(
             actionView.state.centerY.toFloat(),
             sh
         )
+    }
+
+    private companion object {
+        // Android 16 SurfaceFlinger only recomputes a layer's visibility when the
+        // snapshot list is resorted, and a background blur radius change does not
+        // request a resort. A dim layer created for blur-behind with dimAmount 0
+        // starts invisible (alpha = 0, blur = 0) and stays invisible while the
+        // blur radius animates. A 1/255 dim amount keeps it visible from creation
+        // without a perceptible dim.
+        const val ANDROID_16_BLUR_DIM_AMOUNT = 0.004f
     }
 
 }
