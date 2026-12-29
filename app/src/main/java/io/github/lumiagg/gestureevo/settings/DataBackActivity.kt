@@ -21,8 +21,7 @@ import io.github.lumiagg.gestureevo.databinding.ActivityDataBackBinding
 import io.github.lumiagg.gestureevo.db.APPModel
 import io.github.lumiagg.gestureevo.db.getAPPDao
 import io.github.lumiagg.gestureevo.db.updateDB
-import io.github.lumiagg.gestureevo.pin.PinPoolItem
-import io.github.lumiagg.gestureevo.pin.validatePinImagePaths
+import io.github.lumiagg.gestureevo.gesture.config.gestureConfigurationWriteMutex
 import io.github.lumiagg.gestureevo.pin.PinPoolStore
 import io.github.lumiagg.gestureevo.search.ContactSearchHelper
 import io.github.lumiagg.gestureevo.search.SettingsShortcutSearchHelper
@@ -36,21 +35,23 @@ import io.github.lumiagg.gestureevo.utils.MoshiUtils
 import io.github.lumiagg.gestureevo.utils.WebDAVManager
 import io.github.lumiagg.gestureevo.utils.app.appDisplayName
 import io.github.lumiagg.gestureevo.utils.app.syncAppCatalog
-import io.github.lumiagg.gestureevo.utils.exportAllDataStoresSafely
-import io.github.lumiagg.gestureevo.utils.restoreAllDataStoresSafely
-import io.github.lumiagg.gestureevo.utils.rebaseBackupFilePaths
-import io.github.lumiagg.gestureevo.utils.extractBackupZip
+import io.github.lumiagg.gestureevo.utils.createBackupZip
+import io.github.lumiagg.gestureevo.utils.exportAllDataStores
+import io.github.lumiagg.gestureevo.utils.unpackBackup
+import io.github.lumiagg.gestureevo.utils.writeBackupFile
 import com.thegrizzlylabs.sardineandroid.DavResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileOutputStream
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
+import java.util.UUID
 
 class DataBackActivity : AppCompatActivity() {
     private lateinit var binding: ActivityDataBackBinding
@@ -68,18 +69,8 @@ class DataBackActivity : AppCompatActivity() {
         const val WEBDAV_BACKUPS_DIR = "GestureEvoBackups"
         const val EXTERNAL_ACTION_PERMISSIONS_FILE = "external_action_permissions.json"
         const val APP_ALIASES_FILE = "app_aliases.json"
-        private const val GESTURE_BLACKLIST_FILE = "gesture_black.txt"
-        private const val RECENT_BLACKLIST_FILE = "recent_black.txt"
-        private const val NOTIFICATION_ICON_BLACKLIST_FILE = "notification_icon_black.txt"
-        private const val NOTIFICATION_LISTENER_WHITELIST_FILE = "notification_listener_white.txt"
-        private const val ACCESSIBILITY_BLACKLIST_FILE = "accessibility_blacklist.txt"
-        private const val SIDE_APP_INDEX_BLACKLIST_FILE = "side_app_index_blacklist.txt"
+        private val transferMutex = Mutex()
     }
-
-    private data class AppAliasEntry(
-        val pkgName: String,
-        val alias: String
-    )
 
     private val selectBackupLocation = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -245,12 +236,7 @@ class DataBackActivity : AppCompatActivity() {
 
     // =============================== General Backup/Restore Methods ===============================
 
-    /**
-     * Creates a general backup.
-     * @return Pair containing backup file and timestamp
-     */
-    private suspend fun createBackup(progressUpdater: suspend (String) -> Unit): Pair<File, String> = logDataOperation("backup") {
-        val tempDir = createTempWorkDir()
+    private suspend fun createBackup(tempDir: File): File {
         val backupDir = File(tempDir, "backup").apply { mkdirs() }
 
         // Create backup directory structure
@@ -259,90 +245,86 @@ class DataBackActivity : AppCompatActivity() {
         val dbStatesDir = File(backupDir, BACKUP_DB_STATES_DIR).apply { mkdirs() }
         val pinPoolDir = File(backupDir, BACKUP_PIN_POOL_DIR).apply { mkdirs() }
 
-        // Backup settings
-        progressUpdater(getString(R.string.data_backup_progress_settings))
-        exportAllDataStoresSafely(settingsDir, true).getOrThrow()
-
-        // Backup icons
-        progressUpdater(getString(R.string.data_backup_progress_icons))
+        updateProgress(getString(R.string.data_backup_progress_settings))
+        gestureConfigurationWriteMutex.withLock {
+            exportAllDataStores(settingsDir, true)
+        }
+        updateProgress(getString(R.string.data_backup_progress_icons))
         backupIcons(iconsDir)
-
-        // Backup database state
-        progressUpdater(getString(R.string.data_backup_progress_app_states))
+        updateProgress(getString(R.string.data_backup_progress_app_states))
         backupDbStates(dbStatesDir)
         backupPinPool(pinPoolDir, dbStatesDir)
-
-        // Create ZIP archive
-        progressUpdater(getString(R.string.data_backup_progress_zip))
-        val zipFile = File(tempDir, BACKUP_FILENAME)
-        createZipFile(backupDir, zipFile)
-
-        // Generate timestamp
-        val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
-
-        Pair(zipFile, timestamp)
+        updateProgress(getString(R.string.data_backup_progress_zip))
+        val archive = File(tempDir, BACKUP_FILENAME)
+        createBackupZip(backupDir, archive)
+        return archive
     }
 
-    /**
-     * Restores data from backup archive.
-     */
-    private suspend fun restoreFromBackup(
-        source: Any,
-        tempDir: File,
-        progressUpdater: suspend (String) -> Unit
-    ) = logDataOperation("restore") {
+    private suspend fun restoreFromBackup(tempDir: File) {
+        val extracted = tempDir.resolve("extracted")
+        updateProgress(getString(R.string.data_restore_progress_unzip))
+        unpackBackup(tempDir.resolve(BACKUP_FILENAME), extracted)
+        val rollback = tempDir.resolve("previous")
+        if (!rollback.mkdir()) throw IOException("Cannot prepare rollback")
+        updateProgress(getString(R.string.data_restore_progress_settings))
+        applicationContext.restoreBackupContents(extracted, rollback)
+        // Derived indexes can be rebuilt independently after the persisted data is committed.
         try {
-            // Unzip backup archive
-            progressUpdater(getString(R.string.data_restore_progress_unzip))
-            when (source) {
-                is File -> unzipBackupFile(source, tempDir)
-                is Uri -> unzipBackupFile(source, tempDir)
-                else -> throw IllegalArgumentException(
-                    getString(R.string.data_backup_source_type_not_supported)
-                )
-            }
-
-            // Restore settings
-            progressUpdater(getString(R.string.data_restore_progress_settings))
-            val settingsDir = File(tempDir, BACKUP_SETTINGS_DIR)
-            restoreAllDataStoresSafely(settingsDir).getOrThrow()
-
-            // Restore icons
-            progressUpdater(getString(R.string.data_restore_progress_icons))
-            restoreIcons(File(tempDir, BACKUP_ICONS_DIR))
-
-            // Restore database state
-            progressUpdater(getString(R.string.data_restore_progress_app_states))
-            restoreDbStates(File(tempDir, BACKUP_DB_STATES_DIR))
-            restorePinPool(File(tempDir, BACKUP_PIN_POOL_DIR), File(tempDir, BACKUP_DB_STATES_DIR))
-
-            dismissProgressDialog()
-        } finally {
-            // Clean up temporary files
-            tempDir.deleteRecursively()
+            ContactSearchHelper.syncContactsToDatabase(applicationContext, force = true)
+            SettingsShortcutSearchHelper.syncShortcutsToDatabase(applicationContext, force = true)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            AppLogger.event(LogModule.BACKUP, "index_refresh_failed", LogLevel.ERROR, error = failure)
         }
     }
 
-    /**
-     * Restores data from unzipped backup directory.
-     */
-    private suspend fun restoreFromExtractedBackup(
-        extractedDir: File,
-        progressUpdater: suspend (String) -> Unit
-    ) = logDataOperation("restore") {
-        // Restore settings
-        progressUpdater(getString(R.string.data_restore_progress_settings))
-        val settingsDir = File(extractedDir, BACKUP_SETTINGS_DIR)
-        restoreAllDataStoresSafely(settingsDir).getOrThrow()
+    private fun runTransfer(
+        type: String,
+        title: Int,
+        progress: Int,
+        failureTitle: Int,
+        success: () -> Unit,
+        transfer: suspend (File) -> Unit
+    ) {
+        lifecycleScope.launch {
+            if (!transferMutex.tryLock()) return@launch
+            try {
+                setButtonsEnabled(false)
+                showProgressDialog(getString(title), getString(progress))
+                withContext(Dispatchers.IO) {
+                    val temp = noBackupFilesDir.resolve("transfer-${UUID.randomUUID()}")
+                    if (!temp.mkdir()) throw IOException("Cannot create backup workspace")
+                    var completed = false
+                    try {
+                        logDataOperation(type) { transfer(temp) }
+                        completed = true
+                    } finally {
+                        // Keep originals if a storage error also prevented rollback.
+                        val previous = temp.resolve("previous")
+                        if (completed || !previous.exists() || previous.list()?.isEmpty() == true) {
+                            temp.deleteRecursively()
+                        }
+                    }
+                }
+                dismissProgressDialog()
+                success()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                dismissProgressDialog()
+                showErrorDialog(getString(failureTitle), failure.localizedMessage ?: getString(R.string.data_backup_unknown_error))
+            } finally {
+                dismissProgressDialog()
+                setButtonsEnabled(true)
+                transferMutex.unlock()
+            }
+        }
+    }
 
-        // Restore icons
-        progressUpdater(getString(R.string.data_restore_progress_icons))
-        restoreIcons(File(extractedDir, BACKUP_ICONS_DIR))
-
-        // Restore database state
-        progressUpdater(getString(R.string.data_restore_progress_app_states))
-        restoreDbStates(File(extractedDir, BACKUP_DB_STATES_DIR))
-        restorePinPool(File(extractedDir, BACKUP_PIN_POOL_DIR), File(extractedDir, BACKUP_DB_STATES_DIR))
+    private fun backupFileName(): String {
+        val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
+        return "backup_$timestamp.zip"
     }
 
     private suspend fun <T> logDataOperation(type: String, operation: suspend () -> T): T {
@@ -369,56 +351,18 @@ class DataBackActivity : AppCompatActivity() {
 
     // =============================== WebDAV Backup/Restore ===============================
 
-    private fun performWebDAVBackup() {
-        setButtonsEnabled(false)
-        showProgressDialog(
-            getString(R.string.data_backup_webdav_progress_title),
-            getString(R.string.data_backup_collecting_files)
-        )
-
-        lifecycleScope.launch {
-            try {
-                // Create backup
-                val (zipFile, timestamp) = createBackup { message ->
-                    updateProgress(message)
-                }
-
-                val tempDir = zipFile.parentFile!!
-                val backupFileName = "backup_$timestamp.zip"
-
-                try {
-                    // Ensure backup directory exists on WebDAV server
-                    updateProgress(getString(R.string.data_backup_webdav_check_dir))
-                    webDavManager.createDirectory(WEBDAV_BACKUPS_DIR)
-
-                    // Upload backup file
-                    updateProgress(getString(R.string.data_backup_webdav_uploading))
-                    val remotePath = "$WEBDAV_BACKUPS_DIR/$backupFileName"
-                    val uploadResult = webDavManager.uploadFile(zipFile, remotePath)
-                    if (uploadResult.isFailure) {
-                        throw uploadResult.exceptionOrNull()
-                            ?: Exception(getString(R.string.data_backup_webdav_upload_failed))
-                    }
-
-                    dismissProgressDialog()
-                    showSuccessDialog(
-                        getString(R.string.data_backup_webdav_success_title),
-                        getString(R.string.data_backup_webdav_success_message)
-                    )
-                } finally {
-                    // Clean up temporary files
-                    tempDir.deleteRecursively()
-                }
-            } catch (e: Exception) {
-                dismissProgressDialog()
-                showErrorDialog(
-                    getString(R.string.data_backup_webdav_failed_title),
-                    e.localizedMessage ?: getString(R.string.data_backup_unknown_error)
-                )
-            } finally {
-                setButtonsEnabled(true)
-            }
+    private fun performWebDAVBackup() = runTransfer(
+        "backup", R.string.data_backup_webdav_progress_title, R.string.data_backup_collecting_files,
+        R.string.data_backup_webdav_failed_title,
+        success = {
+            showSuccessDialog(getString(R.string.data_backup_webdav_success_title), getString(R.string.data_backup_webdav_success_message))
         }
+    ) { temp ->
+        val archive = createBackup(temp)
+        updateProgress(getString(R.string.data_backup_webdav_check_dir))
+        webDavManager.createDirectory(WEBDAV_BACKUPS_DIR).getOrThrow()
+        updateProgress(getString(R.string.data_backup_webdav_uploading))
+        webDavManager.uploadFile(archive, "$WEBDAV_BACKUPS_DIR/${backupFileName()}").getOrThrow()
     }
 
     private fun showWebDAVRestoreSelectionDialog() {
@@ -439,7 +383,7 @@ class DataBackActivity : AppCompatActivity() {
                             ) == true
                         ) {
                             // Create backup directory on first use
-                            webDavManager.createDirectory(WEBDAV_BACKUPS_DIR)
+                            webDavManager.createDirectory(WEBDAV_BACKUPS_DIR).getOrThrow()
                             emptyList()
                         } else {
                             throw listResult.exceptionOrNull()
@@ -465,6 +409,8 @@ class DataBackActivity : AppCompatActivity() {
                 } else {
                     showWebDAVBackupSelectionDialog(backupFiles)
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 dismissProgressDialog()
                 showErrorDialog(
@@ -490,193 +436,64 @@ class DataBackActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun performWebDAVRestore(backupFileName: String) {
-        setButtonsEnabled(false)
-        showProgressDialog(
-            getString(R.string.data_backup_webdav_restore_title),
-            getString(R.string.data_backup_webdav_downloading)
-        )
+    private fun performWebDAVRestore(backupFileName: String) = runTransfer(
+        "restore", R.string.data_backup_webdav_restore_title, R.string.data_backup_webdav_downloading,
+        R.string.data_backup_webdav_restore_failed_title, ::showRestoreSuccessDialog
+    ) { temp ->
+        webDavManager.downloadFile("$WEBDAV_BACKUPS_DIR/$backupFileName", temp.resolve(BACKUP_FILENAME)).getOrThrow()
+        restoreFromBackup(temp)
+    }
 
-        lifecycleScope.launch {
-            try {
-                val tempDir = createTempWorkDir()
-                val zipFile = File(tempDir, BACKUP_FILENAME)
-
-                try {
-                    // Download backup file
-                    val remotePath = "$WEBDAV_BACKUPS_DIR/$backupFileName"
-                    val downloadResult = webDavManager.downloadFile(remotePath, zipFile)
-                    if (downloadResult.isFailure) {
-                        throw downloadResult.exceptionOrNull()
-                            ?: Exception(getString(R.string.data_backup_webdav_download_failed))
-                    }
-
-                    // Restore backup file
-                    restoreFromBackup(zipFile, tempDir) { message ->
-                        updateProgress(message)
-                    }
-
-                    dismissProgressDialog()
-                    showRestoreSuccessDialog()
-                } finally {
-                    // Clean up temporary files
-                    tempDir.deleteRecursively()
-                }
-            } catch (e: Exception) {
-                dismissProgressDialog()
-                showErrorDialog(
-                    getString(R.string.data_backup_webdav_restore_failed_title),
-                    e.localizedMessage ?: getString(R.string.data_backup_unknown_error)
-                )
-                e.printStackTrace()
-            } finally {
-                setButtonsEnabled(true)
-            }
+    private fun performLocalBackup(folderUri: Uri) = runTransfer(
+        "backup", R.string.data_backup_local_progress_title, R.string.data_backup_collecting_files,
+        R.string.data_backup_local_failed_title,
+        success = {
+            showSuccessDialog(getString(R.string.data_backup_local_success_title), getString(R.string.data_backup_local_success_message))
+        }
+    ) { temp ->
+        val archive = createBackup(temp)
+        updateProgress(getString(R.string.data_backup_saving_file))
+        val folder = DocumentFile.fromTreeUri(this, folderUri)
+            ?: throw IOException(getString(R.string.data_backup_folder_access_failed))
+        val file = folder.createFile("application/zip", backupFileName())
+            ?: throw IOException(getString(R.string.data_backup_file_create_failed))
+        try {
+            writeBackupFile(archive, contentResolver.openOutputStream(file.uri))
+        } catch (failure: Exception) {
+            if (!file.delete()) AppLogger.event(LogModule.BACKUP, "partial_file_cleanup_failed", LogLevel.ERROR)
+            throw failure
         }
     }
 
-    // =============================== Local Backup/Restore ===============================
-
-    private fun performLocalBackup(folderUri: Uri) {
-        setButtonsEnabled(false)
-        showProgressDialog(
-            getString(R.string.data_backup_local_progress_title),
-            getString(R.string.data_backup_collecting_files)
-        )
-
-        lifecycleScope.launch {
-            try {
-                // Create backup
-                val (zipFile, timestamp) = createBackup { message ->
-                    updateProgress(message)
-                }
-
-                val tempDir = zipFile.parentFile!!
-                val targetFileName = "backup_$timestamp.zip"
-
-                try {
-                    // Save to user-selected location
-                    updateProgress(getString(R.string.data_backup_saving_file))
-                    saveBackupFile(zipFile, folderUri, targetFileName)
-
-                    dismissProgressDialog()
-                    showSuccessDialog(
-                        getString(R.string.data_backup_local_success_title),
-                        getString(R.string.data_backup_local_success_message)
-                    )
-                } finally {
-                    // Clean up temporary files
-                    tempDir.deleteRecursively()
-                }
-            } catch (e: Exception) {
-                dismissProgressDialog()
-                showErrorDialog(
-                    getString(R.string.data_backup_local_failed_title),
-                    e.localizedMessage ?: getString(R.string.data_backup_unknown_error)
-                )
-            } finally {
-                setButtonsEnabled(true)
-            }
-        }
+    private fun performLocalRestore(fileUri: Uri) = runTransfer(
+        "restore", R.string.data_restore_local_progress_title, R.string.data_restore_local_progress_message,
+        R.string.data_restore_local_failed_title, ::showRestoreSuccessDialog
+    ) { temp ->
+        val source = contentResolver.openInputStream(fileUri) ?: throw IOException("Cannot open backup")
+        source.use { input -> temp.resolve(BACKUP_FILENAME).outputStream().use { input.copyTo(it) } }
+        restoreFromBackup(temp)
     }
-
-    private fun performLocalRestore(fileUri: Uri) {
-        setButtonsEnabled(false)
-        showProgressDialog(
-            getString(R.string.data_restore_local_progress_title),
-            getString(R.string.data_restore_local_progress_message)
-        )
-
-        lifecycleScope.launch {
-            try {
-                // Execute restore
-                val tempDir = createTempWorkDir()
-                restoreFromBackup(fileUri, tempDir) { message ->
-                    updateProgress(message)
-                }
-
-                dismissProgressDialog()
-                showRestoreSuccessDialog()
-            } catch (e: Exception) {
-                e.printStackTrace()
-                dismissProgressDialog()
-                showErrorDialog(
-                    getString(R.string.data_restore_local_failed_title),
-                    e.localizedMessage ?: getString(R.string.data_backup_unknown_error)
-                )
-            } finally {
-                setButtonsEnabled(true)
-            }
-        }
-    }
-
-    // =============================== Helper Methods ===============================
 
     private fun backupIcons(targetDir: File) {
         val iconDir = File(filesDir, "icon")
         if (!iconDir.exists()) return
 
-        iconDir.listFiles()?.forEach { iconFile ->
+        requireNotNull(iconDir.listFiles()).forEach { iconFile ->
             if (iconFile.isFile && iconFile.name.startsWith("saveIcon-")) {
                 iconFile.copyTo(File(targetDir, iconFile.name))
             }
         }
     }
 
-    private fun restoreIcons(sourceDir: File) {
-        if (!sourceDir.exists()) return
-
-        val iconDir = File(filesDir, "icon").apply {
-            deleteRecursively() // Clear existing icons
-            mkdirs()
-        }
-
-        sourceDir.listFiles()?.forEach { iconFile ->
-            if (iconFile.isFile && iconFile.name.startsWith("saveIcon-")) {
-                iconFile.copyTo(File(iconDir, iconFile.name))
+    private suspend fun backupPinPool(imageDir: File, dbStatesDir: File) =
+        PinPoolStore.withPinSnapshot(applicationContext) { pins ->
+            File(dbStatesDir, PIN_POOL_ITEMS_FILE).writeText(MoshiUtils.toJson(pins, true))
+            pins.mapNotNull { it.imagePath }.distinct().forEach { path ->
+                val image = File(path)
+                check(image.length() > 0) { "Missing Pin image" }
+                image.copyTo(imageDir.resolve(image.name))
             }
         }
-    }
-
-    private suspend fun backupPinPool(imageDir: File, dbStatesDir: File) {
-        val pins = PinPoolStore.loadPins(applicationContext)
-        File(dbStatesDir, PIN_POOL_ITEMS_FILE).writeText(MoshiUtils.toJson(pins, true))
-        val sourceDir = PinPoolStore.pinImageDir(applicationContext)
-        if (!sourceDir.exists()) return
-        sourceDir.listFiles()?.forEach { file ->
-            if (file.isFile) {
-                file.copyTo(File(imageDir, file.name), overwrite = true)
-            }
-        }
-    }
-
-    private suspend fun restorePinPool(imageDir: File, dbStatesDir: File) {
-        val targetDir = PinPoolStore.pinImageDir(applicationContext)
-        val indexFile = File(dbStatesDir, PIN_POOL_ITEMS_FILE)
-        val items = if (indexFile.exists()) {
-            val parsed = requireNotNull(MoshiUtils.toModel<List<PinPoolItem>>(indexFile.readText())) {
-                "Invalid Pin index in backup"
-            }
-            validatePinImagePaths(targetDir, parsed.map { item ->
-                item.copy(imagePath = item.imagePath?.let { rebaseBackupFilePaths(it, filesDir.absolutePath) })
-            })
-        } else null
-
-        if (imageDir.exists()) {
-            targetDir.deleteRecursively()
-            targetDir.mkdirs()
-            imageDir.listFiles()?.forEach { file ->
-                if (file.isFile) {
-                    file.copyTo(File(targetDir, file.name), overwrite = true)
-                }
-            }
-        }
-        if (items != null) {
-            PinPoolStore.replaceAll(applicationContext, items)
-        } else {
-            PinPoolStore.loadPins(applicationContext)
-        }
-    }
 
     private suspend fun backupDbStates(targetDir: File) {
         val apps = getAPPDao().getAll()
@@ -703,96 +520,6 @@ class DataBackActivity : AppCompatActivity() {
         val appAliasesFile = File(targetDir, APP_ALIASES_FILE)
         val appAliasesJson = MoshiUtils.toJson(collectAppAliases(apps), true)
         appAliasesFile.writeText(appAliasesJson)
-    }
-
-    private suspend fun restoreDbStates(sourceDir: File) {
-        if (!sourceDir.exists()) return
-
-        fun readPackages(fileName: String): Set<String> =
-            readPackageListFromFile(File(sourceDir, fileName))
-
-        val backedUpStates = BackupAppStates(
-            gestureDisabled = readPackages(GESTURE_BLACKLIST_FILE),
-            recentDisabled = readPackages(RECENT_BLACKLIST_FILE),
-            notificationIconDisabled = readPackages(NOTIFICATION_ICON_BLACKLIST_FILE),
-            notificationEnabled = readPackages(NOTIFICATION_LISTENER_WHITELIST_FILE),
-            accessibilityDisabled = readPackages(ACCESSIBILITY_BLACKLIST_FILE),
-            sideAppIndexDisabled = readPackages(SIDE_APP_INDEX_BLACKLIST_FILE).mapNotNull { entry ->
-                val userId = entry.substringBefore(':').toIntOrNull()
-                val pkg = entry.substringAfter(':', "")
-                if (userId == null || pkg.isBlank()) null else pkg to userId
-            }.toSet(),
-        )
-        val externalPermissionsFile = File(sourceDir, EXTERNAL_ACTION_PERMISSIONS_FILE)
-        val externalPermissions =
-            MoshiUtils.toModel<List<io.github.lumiagg.gestureevo.db.ExternalActionPermissionModel>>(
-                externalPermissionsFile.takeIf { it.exists() }?.readText().orEmpty()
-            ) ?: emptyList()
-        val appAliasesFile = File(sourceDir, APP_ALIASES_FILE)
-        val appAliases = MoshiUtils.toModel<List<AppAliasEntry>>(
-            appAliasesFile.takeIf { it.exists() }?.readText().orEmpty()
-        ) ?: emptyList()
-        rebuildAppCatalog(backedUpStates, appAliases)
-
-        ContactSearchHelper.syncContactsToDatabase(applicationContext, force = true)
-        SettingsShortcutSearchHelper.syncShortcutsToDatabase(applicationContext, force = true)
-        ExternalActionPermissionStore.replaceAllPermissions(externalPermissions)
-    }
-
-    private fun readPackageListFromFile(file: File): Set<String> {
-        return if (file.exists()) {
-            file.readLines().filter { it.isNotBlank() }.toSet()
-        } else {
-            emptySet()
-        }
-    }
-
-    private fun createZipFile(sourceDir: File, zipFile: File) {
-        ZipOutputStream(FileOutputStream(zipFile)).use { zip ->
-            sourceDir.walk().forEach { file ->
-                if (file.isFile) {
-                    val entryPath = file.relativeTo(sourceDir).path
-                    val entry = ZipEntry(entryPath)
-                    zip.putNextEntry(entry)
-                    file.inputStream().use { input ->
-                        input.copyTo(zip)
-                    }
-                    zip.closeEntry()
-                }
-            }
-        }
-    }
-
-    private fun unzipBackupFile(sourceUri: Uri, targetDir: File) {
-        val input = contentResolver.openInputStream(sourceUri)
-            ?: throw java.io.IOException("Cannot open backup")
-        input.use { extractBackupZip(it, targetDir) }
-    }
-
-    private fun unzipBackupFile(sourceFile: File, targetDir: File) {
-        sourceFile.inputStream().use { extractBackupZip(it, targetDir) }
-    }
-
-    private fun saveBackupFile(sourceFile: File, folderUri: Uri, targetFileName: String) {
-        val folder =
-            DocumentFile.fromTreeUri(this, folderUri)
-                ?: throw Exception(getString(R.string.data_backup_folder_access_failed))
-
-        val backupFile = folder.createFile("application/zip", targetFileName)
-            ?: throw Exception(getString(R.string.data_backup_file_create_failed))
-
-        contentResolver.openOutputStream(backupFile.uri)?.use { output ->
-            sourceFile.inputStream().use { input ->
-                input.copyTo(output)
-            }
-        }
-    }
-
-    private fun createTempWorkDir(): File {
-        return File(cacheDir, "backup_temp").apply {
-            deleteRecursively() // Clear any existing obsolete directory
-            mkdirs()
-        }
     }
 
     private fun showProgressDialog(title: String, message: String) {
@@ -838,6 +565,8 @@ class DataBackActivity : AppCompatActivity() {
     private fun setButtonsEnabled(enabled: Boolean) {
         updateActionEnabledState(binding.backupButton, enabled)
         updateActionEnabledState(binding.restoreButton, enabled)
+        updateActionEnabledState(binding.backupToWebdavButton, enabled && isWebDavConfigured)
+        updateActionEnabledState(binding.restoreFromWebdavButton, enabled && isWebDavConfigured)
     }
 
     private fun updateActionEnabledState(view: View, enabled: Boolean) {

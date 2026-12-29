@@ -6,7 +6,9 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Resources
 import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.util.LruCache
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.datastore.preferences.core.Preferences
@@ -24,13 +26,37 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.first
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
+
+internal class IconMemoryCache(budgetKb: Int = (Runtime.getRuntime().maxMemory() / 1024 / 32)
+    .coerceIn(4096L, 16384L).toInt()) {
+    private data class Entry(val state: Drawable.ConstantState, val sizeKb: Int)
+
+    private val entries = object : LruCache<String, Entry>(budgetKb) {
+        override fun sizeOf(key: String, value: Entry) = value.sizeKb
+    }
+
+    operator fun get(packageName: String): Drawable.ConstantState? = entries.get(packageName)?.state
+
+    fun put(packageName: String, icon: Drawable) {
+        val state = icon.constantState ?: return
+        // Adaptive and vector drawables do not expose the size of their backing layers.
+        val kb = if (icon is BitmapDrawable && icon.bitmap != null) {
+            (icon.bitmap.allocationByteCount.toLong() + 1023) / 1024
+        } else {
+            maxOf(64L, icon.intrinsicWidth.toLong() * icon.intrinsicHeight / 256)
+        }
+        if (kb in 1L..entries.maxSize().toLong()) entries.put(packageName, Entry(state, kb.toInt()))
+    }
+
+    fun trim() = entries.trimToSize(entries.maxSize() / 2)
+    fun clear() = entries.evictAll()
+}
 
 object IconHelper {
     private data class Configuration(
         val pack: IconPackRepository.Pack? = null,
         val overrides: Map<String, String> = emptyMap(),
-        val cache: ConcurrentHashMap<String, Drawable.ConstantState> = ConcurrentHashMap(),
+        val cache: IconMemoryCache = IconMemoryCache(),
     )
 
     @Volatile private var configuration = Configuration()
@@ -72,7 +98,7 @@ object IconHelper {
             loadPack = { current.pack?.iconFor(pkgName) },
             loadApplication = { getAppIconByPackageName(context, pkgName) },
         )
-        icon?.constantState?.let { current.cache[pkgName] = it }
+        if (icon != null) current.cache.put(pkgName, icon)
         return icon
     }
 
@@ -101,6 +127,10 @@ object IconHelper {
 
     fun clearMemoryCache() {
         configuration.cache.clear()
+    }
+
+    internal fun trimMemoryCache() {
+        configuration.cache.trim()
     }
 
     fun getAppIconByPackageName(context: Context, packageName: String): Drawable? {

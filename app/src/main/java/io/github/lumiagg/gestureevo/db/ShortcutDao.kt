@@ -12,6 +12,9 @@ interface ShortcutDao {
     @Query("SELECT * FROM ShortcutModel ORDER BY `pinyinFK` ASC")
     suspend fun getAll(): List<ShortcutModel>
 
+    @Query("SELECT * FROM ShortcutModel WHERE uri IN (:uris) ORDER BY pinyinFK")
+    suspend fun findPinnedShortcuts(uris: List<String>): List<ShortcutModel>
+
     @Query("SELECT * FROM ShortcutModel WHERE state & :state = :state and (state & :excludeState) = 0 ORDER BY `pinyinFK` ASC")
     suspend fun getAll(state: Int, excludeState: Int = 0): List<ShortcutModel>
 

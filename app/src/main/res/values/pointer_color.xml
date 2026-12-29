@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="pointer_hover_color_picker">取色</string>
+  <string name="pointer_color_instructions">点按或拖动取色，松手复制 HEX。双指触碰可取消。</string>
+  <string name="pointer_color_fine">按住拖动微调</string>
+  <string name="pointer_color_unavailable">当前屏幕无法取色</string>
+  <string name="pointer_color_copied">已复制 HEX 色值</string>
+  <string name="pointer_color_copy_failed">复制色值失败</string>
+</resources>

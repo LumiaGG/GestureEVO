@@ -24,6 +24,7 @@ import io.github.lumiagg.gestureevo.drop.PressContentCapture
 import io.github.lumiagg.gestureevo.drop.GlobalPressDragSource
 import io.github.lumiagg.gestureevo.inspire.ManagedBitmap
 import io.github.lumiagg.gestureevo.inspire.PictureFloating
+import io.github.lumiagg.gestureevo.inspire.XiaomiTranslationAutomation
 import io.github.lumiagg.gestureevo.drop.DropPreferences.KEY_EXTERNAL_DROP_CONVERSION
 import io.github.lumiagg.gestureevo.drop.DropPreferences.KEY_EXTERNAL_DROP_ENABLED
 import io.github.lumiagg.gestureevo.drop.DropPreferences.KEY_EXTERNAL_DROP_POSITION
@@ -36,6 +37,7 @@ import io.github.lumiagg.gestureevo.utils.RecentAppsRecorder
 import io.github.lumiagg.gestureevo.utils.readKey
 import io.github.lumiagg.gestureevo.utils.settingsStore
 import io.github.lumiagg.gestureevo.utils.icon.IconHelper
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -70,9 +72,11 @@ class GestureService : AccessibilityService(), CoroutineScope {
     private var externalDropFloating: ExternalDropFloating? = null
     private var externalDropSettingsJob: Job? = null
     private var globalPressDragSource: GlobalPressDragSource? = null
+    internal val xiaomiTranslationAutomation = XiaomiTranslationAutomation(this)
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         CurrentPackageProvider.onAccessibilityEvent(event)
+        xiaomiTranslationAutomation.onWindowEvent(event)
         gestureManager?.onWindowStateChanged(event)
         globalPressDragSource?.onWindowEvent(event)
     }
@@ -80,6 +84,7 @@ class GestureService : AccessibilityService(), CoroutineScope {
     override fun onInterrupt() {
         gestureManager?.onAccessibilityInterrupted()
         globalPressDragSource?.cancel("accessibility_interrupted")
+        xiaomiTranslationAutomation.cancel()
         AppLogger.event(
             LogModule.SERVICE, "accessibility_interrupted",
             LogLevel.WARN)
@@ -181,6 +186,7 @@ class GestureService : AccessibilityService(), CoroutineScope {
     }
 
     override fun onDestroy() {
+        xiaomiTranslationAutomation.cancel()
         AppLogger.event(
             LogModule.SERVICE, "accessibility_destroyed",
             LogLevel.WARN)
@@ -369,16 +375,27 @@ class GestureService : AccessibilityService(), CoroutineScope {
                 return@suspendCancellableCoroutine
             }
 
-            val accepted = dispatchGesture(gesture, object : GestureResultCallback() {
+            val callback = object : GestureResultCallback() {
                 override fun onCompleted(gestureDescription: GestureDescription?) {
-                    continuation.resume(true)
+                    if (continuation.isActive) continuation.resume(true)
                 }
 
                 override fun onCancelled(gestureDescription: GestureDescription?) {
-                    continuation.resume(false)
+                    if (continuation.isActive) continuation.resume(false)
                 }
-            }, null)
-            if (!accepted) continuation.resume(false)
+            }
+            val accepted = try {
+                dispatchGesture(gesture, callback, null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: RuntimeException) {
+                AppLogger.event(
+                    LogModule.SERVICE, "gesture_dispatch_failed", LogLevel.WARN,
+                    fields = mapOf("type" to gestureType), error = e,
+                )
+                false
+            }
+            if (!accepted && continuation.isActive) continuation.resume(false)
         }
 
     /**

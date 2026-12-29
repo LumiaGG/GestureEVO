@@ -422,6 +422,30 @@ object SettingsSearchRegistry {
             keywords = listOf("标签", "名称", "label")
         ),
         entry(
+            id = "search_show_engine_bar",
+            titleResId = R.string.search_bottom_bar_show_engines,
+            pageTitleResId = R.string.search_engine_settings_title,
+            targetActivity = SearchEngineSettingsActivity::class.java,
+            targetViewId = R.id.displaySettingsCard,
+            keywords = listOf("引擎栏", "搜索引擎", "engine bar")
+        ),
+        entry(
+            id = "search_bottom_bar",
+            titleResId = R.string.search_bottom_bar_title,
+            pageTitleResId = R.string.search_engine_settings_title,
+            targetActivity = SearchEngineSettingsActivity::class.java,
+            targetViewId = R.id.bottomBarSettingsCard,
+            keywords = listOf("底栏", "固定应用", "联系人", "快捷方式", "最近应用", "bottom bar", "pinned apps", "recent apps")
+        ),
+        entry(
+            id = "search_long_press_app_freeze",
+            titleResId = R.string.search_bottom_bar_long_press_app_freeze,
+            pageTitleResId = R.string.search_engine_settings_title,
+            targetActivity = SearchEngineSettingsActivity::class.java,
+            targetViewId = R.id.bottomBarSettingsCard,
+            keywords = listOf("冻结", "解冻", "长按", "freeze", "unfreeze")
+        ),
+        entry(
             id = "search_preview_mode",
             titleResId = R.string.search_engine_settings_preview_mode,
             pageTitleResId = R.string.search_engine_settings_title,

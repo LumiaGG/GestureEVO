@@ -1,0 +1,32 @@
+<resources>
+  <string name="search_bottom_bar_title">Bottom action bar</string>
+  <string name="search_bottom_bar_summary">Manage pinned items and recent apps</string>
+  <string name="search_bottom_bar_long_press_app_freeze">Touch and hold to freeze or unfreeze apps</string>
+  <string name="search_bottom_bar_long_press_app_freeze_summary">Applies to apps in search results and the bottom bar. The default action opens the app in a floating window.</string>
+  <string name="search_app_frozen_description">%1$s, frozen</string>
+  <string name="search_app_frozen_feedback">Froze %1$s</string>
+  <string name="search_app_unfrozen_feedback">Unfroze %1$s</string>
+  <string name="search_app_freeze_update_failed">Could not change the freeze state of %1$s</string>
+  <string name="search_bottom_bar_group">Group</string>
+  <string name="search_bottom_bar_contacts">Contacts</string>
+  <string name="search_bottom_bar_shortcuts">Shortcuts</string>
+  <string name="search_bottom_bar_recents">Recently used apps</string>
+  <string name="search_bottom_bar_apps">Pinned apps</string>
+  <string name="search_bottom_bar_show_group">Show this group</string>
+  <string name="search_bottom_bar_rows">Rows</string>
+  <string name="search_bottom_bar_columns">Columns</string>
+  <string name="search_bottom_bar_drag_to_sort">Touch and hold to reorder</string>
+  <string name="search_bottom_bar_add_pin">Add pinned items</string>
+  <string name="search_bottom_bar_remove_mode">Touch and hold to remove</string>
+  <string name="search_bottom_bar_finish_removing">Done removing items</string>
+  <string name="search_bottom_bar_empty_pins">Tap + to pin items</string>
+  <string name="search_bottom_bar_unavailable_item">Unavailable pinned item</string>
+  <string name="search_bottom_bar_pin_action_description">%1$s, %2$s</string>
+  <string name="search_bottom_bar_picker_empty">No items available to add</string>
+  <string name="search_bottom_bar_picker_load_failed">Could not load items to add</string>
+  <string name="search_bottom_bar_contact_permission">Allow access to add contacts</string>
+  <string name="search_bottom_bar_show_engines">Show search engine bar</string>
+  <string name="search_bottom_bar_update_failed">Could not update the bottom bar settings</string>
+  <string name="menu_search_bottom_bar_pin">Add to bottom bar</string>
+  <string name="menu_search_bottom_bar_unpin">Remove from bottom bar</string>
+</resources>

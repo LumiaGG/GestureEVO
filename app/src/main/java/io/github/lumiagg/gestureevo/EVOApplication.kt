@@ -31,6 +31,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import io.github.lumiagg.gestureevo.utils.app.syncAppCatalogIfNeeded
 import io.github.lumiagg.gestureevo.utils.app.syncAppCatalogPackage
+import io.github.lumiagg.gestureevo.search.ContactSearchHelper
 import io.github.lumiagg.gestureevo.search.SettingsShortcutSearchHelper
 
 
@@ -80,6 +81,7 @@ class EvoApplication : Application() {
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler(AppCrashHandler(this, previousHandler))
         val preferences = runBlocking { settingsStore.data.first() }
+        maintenanceScope.launch { ContactSearchHelper.clearUnavailableContacts(applicationContext) }
         IconHelper.initializeFromPreferences(this, preferences)
         applySavedLanguage(preferences.readKey(AppearanceSettingsActivity.KEY_APP_LANGUAGE, ""))
         AppNightMode.fromKey(preferences.readKey(AppNightMode.KEY, "")).apply(this)
@@ -103,15 +105,20 @@ class EvoApplication : Application() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (!isOcrProcess && (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ||
-                    level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)) {
+        if (isOcrProcess) return
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
+            if (level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) IconHelper.trimMemoryCache()
+            else IconHelper.clearMemoryCache()
             ScreenOcr.trimMemory()
         }
     }
 
     override fun onLowMemory() {
         super.onLowMemory()
-        if (!isOcrProcess) ScreenOcr.trimMemory()
+        if (!isOcrProcess) {
+            IconHelper.clearMemoryCache()
+            ScreenOcr.trimMemory()
+        }
     }
 
     private fun applySavedLanguage(languageTag: String) {

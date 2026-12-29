@@ -8,6 +8,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.View
 import android.view.WindowManager
+import androidx.annotation.MainThread
 import io.github.lumiagg.gestureevo.floating.BaseFloatingWindow
 import io.github.lumiagg.gestureevo.gesture.config.FreeTriggerConfig
 import io.github.lumiagg.gestureevo.gesture.config.FreeTriggerDataManager
@@ -72,6 +73,7 @@ class FreeTriggerFloating(
     }
 
     private val triggerViews = mutableMapOf<String, TriggerViewGroup>()
+    private val clickThrough = TriggerClickThrough()
     private val actionCooldownJobs = mutableMapOf<String, Job>()
     private val cooldownDeadlines = mutableMapOf<String, Long>()
     private val cooldownTriggerNames = mutableMapOf<String, String>()
@@ -331,9 +333,40 @@ class FreeTriggerFloating(
     private fun isCoolingDown(tag: String): Boolean =
         (cooldownDeadlines[tag] ?: 0L) > SystemClock.elapsedRealtime()
 
-    suspend fun setVisibility(tag: String, isVisible: Boolean): Boolean =
-        withContext(Dispatchers.Main) {
-            if (isVisible && isCoolingDown(tag)) {
+    @MainThread
+    internal suspend fun performClickThrough(
+        source: TriggerView,
+        longPressTimeoutMs: Long?,
+        dispatch: suspend (Long) -> Boolean,
+    ): Boolean {
+        val config = source.triggerConfig
+        val tag = config.tag
+        val group = triggerViews[tag] ?: return false
+        if (!source.isShown || source !in group.getAllViews()) return false
+        return clickThrough.perform(
+            tag, longPressTimeoutMs,
+            hideAndAwait = {
+                if (setVisibility(tag, false)) {
+                    group.getAllViews().forEach { it.awaitWindowHidden() }
+                    triggerViews[tag] === group && source.triggerConfig === config &&
+                        source in group.getAllViews() && source.isAttachedToWindow &&
+                        group.getAllViews().none { it.windowVisibility == View.VISIBLE } &&
+                        realTriggerIsEnable && isTriggerEnabled(source) &&
+                        !guidePreviewActive && !isCoolingDown(tag)
+                } else false
+            },
+            dispatch = dispatch,
+            restore = {
+                if (realTriggerIsEnable) {
+                    triggerViews[tag]?.let { checkTriggerVisibility(it.originalView) }
+                }
+            },
+        )
+    }
+
+    private suspend fun setVisibility(tag: String, isVisible: Boolean): Boolean =
+        withContext(Dispatchers.Main.immediate) {
+            if (isVisible && (isCoolingDown(tag) || clickThrough.isHidden(tag))) {
                 return@withContext triggerViews.containsKey(tag)
             }
             if (guidePreviewActive) {
@@ -362,16 +395,11 @@ class FreeTriggerFloating(
             result
         }
 
-    suspend fun checkTriggerVisibility(triggerView: TriggerView) {
-        if (expectTriggerIsEnable) {
-            if (triggerView.triggerConfig.enable && triggerView.enabledOrientation && triggerView.enabledPackage) {
-                setVisibility(triggerView.triggerConfig.tag, true)
-            } else {
-                setVisibility(triggerView.triggerConfig.tag, false)
-            }
-        } else {
-            setVisibility(triggerView.triggerConfig.tag, false)
-        }
+    private fun isTriggerEnabled(view: TriggerView): Boolean =
+        expectTriggerIsEnable && view.triggerConfig.enable && view.enabledOrientation && view.enabledPackage
+
+    private suspend fun checkTriggerVisibility(triggerView: TriggerView) {
+        setVisibility(triggerView.triggerConfig.tag, isTriggerEnabled(triggerView))
     }
 
     suspend fun setGuidePreviewActive(active: Boolean) = withContext(Dispatchers.Main) {

@@ -379,6 +379,9 @@ internal class QuickSetupController(
             putExtra(GestureAddActionActivity.EXTRA_RETURN_ACTION_ITEM, true)
             putExtra("editMode", currentAction != null)
             putExtra("triggerActionMode", gesture != null)
+            if (gesture != null) {
+                putExtra(GestureAddActionActivity.EXTRA_ALLOW_SLIDE_ADJUSTMENT, gesture.allowsSlideAdjustment(config.side))
+            }
             putExtra(GestureAddActionActivity.EXTRA_ALLOW_WHEEL, !wheel)
             putExtra(GestureAddActionActivity.EXTRA_ALLOW_NONE, !wheel)
             if (!wheel) putExtra(GestureAddActionActivity.EXTRA_DEFAULT_WHEEL_TAG, QuickSetupRepository.WHEEL_TAG)

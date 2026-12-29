@@ -9,7 +9,7 @@ internal fun pointerHoverSample(left: Float, top: Float, width: Int, height: Int
     return if (x >= 0f && y >= 0f) Point(x, y) else null
 }
 
-internal enum class PointerHoverAction { LONG_PRESS, DOUBLE_TAP, SELECT, OPEN_LINK }
+internal enum class PointerHoverAction { LONG_PRESS, DOUBLE_TAP, SELECT, OPEN_LINK, COLOR_PICKER }
 
 /** A menu owns the release even when cancelled; it must never fall through to a screen tap. */
 internal class PointerHoverState {

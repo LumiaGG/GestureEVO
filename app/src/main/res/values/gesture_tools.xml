@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="gesture_action_volume_slide">滑动调节音量</string>
+  <string name="gesture_action_brightness_slide">滑动调节亮度</string>
+  <string name="gesture_action_color_picker">屏幕取色</string>
+  <string name="volume_slide_description">按住不松手，上滑增大媒体音量，下滑减小。</string>
+  <string name="brightness_slide_description">按住不松手，上滑调亮，下滑调暗。需允许修改系统设置并关闭自动亮度。</string>
+  <string name="color_picker_description">点按或拖动取色，松手复制 HEX 色值。拖动微调区可逐像素调整。</string>
+  <string name="slide_binding_hint">在滑动或长按的「触发」中绑定。要内滑停顿后调节，先把同方向的「触发」设为「无」，再绑定「停顿」。</string>
+  <string name="slide_delay_unsupported">滑动调节需要立即响应，请移除动作延时。</string>
+  <string name="color_picker_binding_hint">屏幕取色需 Android 11 或更高版本，可在手势或轮盘中绑定。</string>
+</resources>

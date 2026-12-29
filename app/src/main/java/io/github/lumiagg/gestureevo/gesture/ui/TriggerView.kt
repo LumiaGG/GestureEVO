@@ -20,6 +20,7 @@ import io.github.lumiagg.gestureevo.gesture.config.FreeTriggerConfig
 import io.github.lumiagg.gestureevo.gesture.config.GestureActionType
 import io.github.lumiagg.gestureevo.utils.Point
 import io.github.lumiagg.gestureevo.utils.dp2px
+import kotlinx.coroutines.CompletableDeferred
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.max
@@ -116,6 +117,7 @@ class TriggerView @JvmOverloads constructor(
 
     private val exclusionRects = mutableListOf<Rect>()
     private val gestureHandler = Handler(Looper.getMainLooper())
+    private var hiddenWindow: CompletableDeferred<Unit>? = null
     private val tempLocation = IntArray(2)
 
     init {
@@ -131,6 +133,25 @@ class TriggerView @JvmOverloads constructor(
 
         // Initialize exclusion regions
         updateExclusionRects()
+    }
+
+    internal suspend fun awaitWindowHidden() {
+        if (windowVisibility != VISIBLE) return
+        val signal = CompletableDeferred<Unit>()
+        hiddenWindow = signal
+        try {
+            signal.await()
+        } finally {
+            hiddenWindow = null
+        }
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == VISIBLE) return
+        val signal = hiddenWindow ?: return
+        // ViewRoot reports visibility before relayout. Resume after this traversal finishes.
+        gestureHandler.post { signal.complete(Unit) }
     }
 
     internal fun updateTriggerAppearance(highlightColor: Int?, showEdgeIndicator: Boolean) {

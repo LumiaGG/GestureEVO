@@ -4,10 +4,17 @@ import com.squareup.moshi.JsonClass
 import io.github.lumiagg.gestureevo.gesture.config.FreeTriggerConfig
 import io.github.lumiagg.gestureevo.gesture.config.GestureActionItem
 import io.github.lumiagg.gestureevo.gesture.config.GestureActionType
+import io.github.lumiagg.gestureevo.gesture.config.supportsSlideAdjustment
+import io.github.lumiagg.gestureevo.gesture.ui.GesturePhase
+import io.github.lumiagg.gestureevo.gesture.ui.GestureTypeEvent
+import io.github.lumiagg.gestureevo.settings.ui.canBindTool
 import io.github.lumiagg.gestureevo.utils.MoshiUtils
 
 enum class QuickSetupSide { LEFT, RIGHT, BOTH }
 enum class QuickGesture { TAP, SWIPE_IN, SWIPE_UP, SWIPE_DOWN, LONG_PRESS }
+
+internal fun QuickGesture.allowsSlideAdjustment(side: QuickSetupSide): Boolean =
+    GestureTypeEvent(quickGestureType(this, side), GesturePhase.TD).supportsSlideAdjustment()
 
 /** A guide draft keeps the runtime action models intact, including all advanced options. */
 @JsonClass(generateAdapter = true)
@@ -26,9 +33,13 @@ data class QuickSetupConfig(
         require(verticalPercent in 0..100) { "Trigger position must be between 0 and 100" }
         require(triggerHeightDp > 0) { "Trigger height must be positive" }
         require(gestures.keys == QuickGesture.entries.toSet()) { "Every quick gesture must have an action" }
-        (gestures.values + wheelItems).forEach { action ->
-            listOfNotNull(action.firstStageLink, action.secondStageLink).forEach { link ->
+        fun validateAction(action: GestureActionItem, allowSlide: Boolean) {
+            listOf(action.firstStageLink, action.secondStageLink).forEachIndexed { stage, link ->
+                if (link == null) return@forEachIndexed
                 val (type, parameters) = parseActionLink(link)
+                require(type.canBindTool(sdkInt, externalAction = false, allowSlideAdjustment = allowSlide && stage == 0)) {
+                    "This action requires a compatible trigger and Android version"
+                }
                 if (type == GestureActionType.ACC_ACTION && parameters["accAction"] == "9") {
                     require(sdkInt >= 28) { "The screenshot action requires Android 9 or later" }
                 }
@@ -38,6 +49,8 @@ data class QuickSetupConfig(
                 }
             }
         }
+        gestures.forEach { (gesture, action) -> validateAction(action, gesture.allowsSlideAdjustment(side)) }
+        wheelItems.forEach { validateAction(it, allowSlide = false) }
     }
 
     fun withGesture(gesture: QuickGesture, action: GestureActionItem, preserveOtherPhases: Boolean = false): QuickSetupConfig {

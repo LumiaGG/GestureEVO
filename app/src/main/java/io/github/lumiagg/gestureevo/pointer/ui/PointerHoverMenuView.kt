@@ -54,6 +54,7 @@ internal class PointerHoverMenuView(context: Context) : FrameLayout(context) {
                 PointerHoverAction.LONG_PRESS -> R.string.pointer_hover_long_press
                 PointerHoverAction.DOUBLE_TAP -> R.string.pointer_hover_double_tap
                 PointerHoverAction.OPEN_LINK -> R.string.link_radar_open_link
+                PointerHoverAction.COLOR_PICKER -> R.string.pointer_hover_color_picker
             }
             addRow(action, context.getString(label))
         }
@@ -66,7 +67,12 @@ internal class PointerHoverMenuView(context: Context) : FrameLayout(context) {
             LayoutInflater.from(context), menu.actions, false,
         ).also {
             rows[action] = it
-            menu.actions.addView(it.root)
+            val color = rows[PointerHoverAction.COLOR_PICKER]
+            if (action == PointerHoverAction.OPEN_LINK && color != null) {
+                menu.actions.addView(it.root, menu.actions.indexOfChild(color.root))
+            } else {
+                menu.actions.addView(it.root)
+            }
         }
         row.actionLabel.text = label
         val showIcon = action == PointerHoverAction.OPEN_LINK
@@ -75,6 +81,7 @@ internal class PointerHoverMenuView(context: Context) : FrameLayout(context) {
         row.actionGlyph.setImageResource(when (action) {
             PointerHoverAction.LONG_PRESS -> R.drawable.ic_pointer_long_press
             PointerHoverAction.DOUBLE_TAP -> R.drawable.ic_pointer_double_tap
+            PointerHoverAction.COLOR_PICKER -> R.drawable.ic_color_picker_24
             else -> R.drawable.ic_screen_content_fullscreen_text_24
         })
         if (showIcon) row.actionIcon.setAppIcon(icon, R.drawable.ic_baseline_insert_link_24)

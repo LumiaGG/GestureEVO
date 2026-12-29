@@ -13,6 +13,8 @@ import io.github.lumiagg.gestureevo.R
 import io.github.lumiagg.gestureevo.db.APPModel
 import io.github.lumiagg.gestureevo.db.DatabaseManager
 import io.github.lumiagg.gestureevo.db.getAPPDao
+import io.github.lumiagg.gestureevo.inspire.TranslationApps
+import io.github.lumiagg.gestureevo.inspire.prioritizeXiaomiTranslation
 import io.github.lumiagg.gestureevo.sideappindex.loadSideAppIndexCandidates
 import io.github.lumiagg.gestureevo.utils.ToastHelper
 import io.github.lumiagg.gestureevo.utils.shortcuts.queryLegacyShortcutProviders
@@ -23,6 +25,18 @@ import kotlinx.coroutines.withContext
 
 class DefaultSelectAPPBottomSheet(activity: Activity, coroutineScope: LifecycleCoroutineScope,
     selectAPPCallBack: SelectAPPCallBack) : BaseSelectAPPBottomSheet(activity, coroutineScope, selectAPPCallBack)
+
+internal class TranslationAppSelectBottomSheet(
+    activity: Activity,
+    coroutineScope: LifecycleCoroutineScope,
+    selectAPPCallBack: SelectAPPCallBack,
+) : BaseSelectAPPBottomSheet(activity, coroutineScope, selectAPPCallBack) {
+    override suspend fun queryApps(flag: Int): List<APPModel> {
+        val apps = super.queryApps(flag)
+        val xiaomi = TranslationApps.xiaomiApp(activity) ?: return apps
+        return prioritizeXiaomiTranslation(apps, xiaomi, flag)
+    }
+}
 
 class ShortcutSelectAPPBottomSheet(activity: Activity, coroutineScope: LifecycleCoroutineScope,
     selectAPPCallBack: SelectAPPCallBack) : BaseSelectAPPBottomSheet(activity, coroutineScope, selectAPPCallBack) {

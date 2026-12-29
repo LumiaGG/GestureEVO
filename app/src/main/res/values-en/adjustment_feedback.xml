@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="adjustment_brightness_permission">Allow system settings changes in the brightness gesture settings</string>
+  <string name="adjustment_brightness_auto">Turn off automatic brightness before sliding to adjust</string>
+  <string name="adjustment_brightness_range">Unable to determine the brightness range on this device</string>
+  <string name="adjustment_brightness_failed">Unable to adjust screen brightness. Check system settings.</string>
+  <string name="adjustment_volume_fixed">Media volume is fixed on this device</string>
+  <string name="adjustment_volume_failed">Unable to adjust media volume. Check system settings.</string>
+</resources>

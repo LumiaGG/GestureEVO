@@ -12,15 +12,14 @@ import android.util.Log
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewPropertyAnimator
 import android.view.ViewConfiguration
 import android.view.animation.LinearInterpolator
 import androidx.constraintlayout.utils.widget.ImageFilterView
 import androidx.constraintlayout.widget.ConstraintLayout
+import androidx.core.animation.doOnEnd
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import io.github.lumiagg.gestureevo.utils.RadialOverlayBackground
-import androidx.core.view.doOnNextLayout
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import io.github.lumiagg.gestureevo.R
@@ -36,11 +35,8 @@ import io.github.lumiagg.gestureevo.utils.postOnMain
 import io.github.lumiagg.gestureevo.utils.readKey
 import io.github.lumiagg.gestureevo.utils.settingsStore
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.math.max
 
@@ -68,6 +64,9 @@ class MainActionView : ActionView {
     private val selectedIconManager = SelectedIconManager()
     private val dragItemAction = DragItemAction()
     private val selectItemAction = SelectItemAction()
+    internal var wheelTouch = WheelTouch()
+        private set
+    private var pendingLayout: CompletableDeferred<Boolean>? = null
     private val moveItemAction = MoveItemAction()
     var statusCallback = object : StatusCallback {}
     var backgroundBlurCallback: (Boolean) -> Unit = {}
@@ -78,6 +77,7 @@ class MainActionView : ActionView {
     private var wheelBackgroundColor = DynamicColorUtils.surfaceContainerHighestColor
     private var wheelBackgroundFollowsTheme = true
     private var latestShowAnimEnabled = true
+    private var itemVisibilityAnimator: ValueAnimator? = null
     private val dragTouchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private val dragLongPressTimeout = ViewConfiguration.getLongPressTimeout().toLong()
     private var configTarget = ConfigTarget.MAIN
@@ -420,6 +420,7 @@ class MainActionView : ActionView {
     }
 
     internal fun layoutGuidePreview() {
+        cancelWheelAnimation()
         visibility = VISIBLE
         alpha = 1f
         distributeItemsInRing()
@@ -481,41 +482,39 @@ class MainActionView : ActionView {
         }
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    suspend fun show(
+    internal suspend fun show(
         showAnim: Boolean = true,
         gestureType: GestureTypeEvent? = null,
+        touch: WheelTouch? = null,
         onLayoutComplete: (() -> Unit)? = null
-    ) = withContext(Dispatchers.Main) {
+    ) = withContext(Dispatchers.Main.immediate) {
         try {
+            val interrupted = prepareWheelShow()
             cancelPositionAnimation()
             itemMenuOverlay.hide()
             subActionView.hideItemMenu()
             // A preloaded wheel may have been hidden when the palette changed.
             refreshTheme()
             latestShowAnimEnabled = showAnim
-            alpha = 0F
+            subActionView.motionEnabled = showAnim || isConfigMode
             visibility = VISIBLE
             Log.d(TAG, "show: ")
-            suspendCancellableCoroutine { continuation ->
-                doOnNextLayout {
-                    CoroutineScope(Dispatchers.Main).launch {
-                        onLayoutComplete?.invoke()
-                        distributeItemsInRing()
-                        playShowAnim(showAnim)
-                        applyWheelBackgroundColor(resolveWheelBackgroundColor())
-                        gestureType?.let {
-                            selectItemAction.checkInSelecting(it)
-                        }
-                        continuation.resume(Unit) { _, _, _ -> }
-                    }
-                }
+            if (!awaitWheelLayout()) return@withContext
+            onLayoutComplete?.invoke()
+            distributeItemsInRing()
+            playShowAnim(showAnim, interrupted)
+            val color = resolveWheelBackgroundColor()
+            if (touch != null && !touch.canShow(wheelTouch)) return@withContext
+            applyWheelBackgroundColor(color)
+            if (gestureType != null && selectItemAction.finishEarlyRelease(gestureType)) {
+                return@withContext
             }
             refreshItemState()
             backgroundBlurCallback.invoke(true)
             clearViewBoundsCache()
         } catch (e: CancellationException) {
             // Avoid leaving a transparent, visible view if show() is cancelled.
+            cancelWheelAnimation()
             visibility = GONE
             alpha = 1F
             backgroundBlurCallback.invoke(false)
@@ -524,10 +523,27 @@ class MainActionView : ActionView {
         }
     }
 
+    private suspend fun awaitWheelLayout(): Boolean {
+        pendingLayout?.complete(false)
+        val ready = CompletableDeferred<Boolean>()
+        pendingLayout = ready
+        val listener = OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> ready.complete(true) }
+        addOnLayoutChangeListener(listener)
+        requestLayout()
+        return try {
+            ready.await()
+        } finally {
+            removeOnLayoutChangeListener(listener)
+            if (pendingLayout === ready) pendingLayout = null
+        }
+    }
+
     fun hide(force: Boolean = false) {
         postOnMain {
             if (keepGuidePreviewVisible) return@postOnMain
             if (!force && isConfigMode) return@postOnMain
+            val hadPendingLayout = pendingLayout != null
+            pendingLayout?.complete(false)
             onHideRequestedCallback.invoke()
             val keepBackgroundBlur = keepBackgroundBlurOnNextHide
             keepBackgroundBlurOnNextHide = false
@@ -537,6 +553,7 @@ class MainActionView : ActionView {
             subActionView.hideShrink()
             if (nativeTouchHandoff != null) {
                 // Keep the window attached until Android finishes the stream it owns.
+                cancelWheelAnimation()
                 animate().cancel()
                 alpha = 0f
                 backgroundBlurCallback.invoke(false)
@@ -547,7 +564,7 @@ class MainActionView : ActionView {
                 if (!keepBackgroundBlur) {
                     backgroundBlurCallback.invoke(false)
                 }
-                playHideAnim(useShrinkAnim = latestShowAnimEnabled)
+                playHideAnim(enabled = latestShowAnimEnabled && !hadPendingLayout)
             } else {
                 onHiddenCallback.invoke()
             }
@@ -555,13 +572,16 @@ class MainActionView : ActionView {
     }
 
     fun release() {
+        pendingLayout?.complete(false)
         nativeTouch = null
         nativeTouchHandoff = null
+        cancelWheelAnimation()
         cancelPositionAnimation()
         animate().cancel()
         itemMenuOverlay.hide()
         subActionView.hideItemMenu()
         subActionView.hideShrink()
+        resetItemAnimations()
         keepBackgroundBlurOnNextHide = false
         visibility = GONE
         alpha = 1F
@@ -569,28 +589,46 @@ class MainActionView : ActionView {
     }
 
     override fun onHideAnimationCompleted() {
+        resetItemAnimations()
         super.onHideAnimationCompleted()
         onHiddenCallback.invoke()
     }
 
+    override fun onDetachedFromWindow() {
+        pendingLayout?.complete(false)
+        resetItemAnimations()
+        super.onDetachedFromWindow()
+    }
+
+    private fun resetItemAnimations() {
+        itemVisibilityAnimator?.cancel()
+        itemVisibilityAnimator = null
+        selectedIconManager.reset()
+    }
+
     private fun itemVisibility(isVisible: Boolean, skipView: View? = null) {
-        Log.d(
-            TAG,
-            "itemVisibility: $isVisible mainMode ${workMode} subMode ${subActionView.workMode}"
-        )
-        val target = if (isVisible) 1F else 0.3F
-        val src = if (isVisible) 0.3F else 1F
-        ValueAnimator.ofFloat(src, target).apply {
-            duration = 150
-            interpolator = LinearInterpolator()
-            addUpdateListener { animator ->
-                val alpha = animator.animatedValue as Float
-                modelList.forEach {
-                    if (it.view != skipView) it.view.alpha = alpha
-                }
-            }
-            start()
+        itemVisibilityAnimator?.cancel()
+        val target = if (isVisible) 1f else 0.3f
+        if (!subActionView.motionEnabled) {
+            modelList.forEach { it.view.alpha = if (it.view === skipView) 1f else target }
+            return
         }
+        val views = Array(modelList.size) { modelList[it].view }
+        val start = FloatArray(views.size) { views[it].alpha }
+        val animator = ValueAnimator.ofFloat(0f, 1f)
+        itemVisibilityAnimator = animator
+        animator.duration = 150
+        animator.interpolator = LinearInterpolator()
+        animator.addUpdateListener {
+            val progress = it.animatedFraction
+            for (index in views.indices) {
+                val view = views[index]
+                val end = if (view === skipView) 1f else target
+                view.alpha = start[index] + (end - start[index]) * progress
+            }
+        }
+        animator.doOnEnd { if (itemVisibilityAnimator === it) itemVisibilityAnimator = null }
+        animator.start()
     }
 
     override fun refreshTheme() {
@@ -844,27 +882,24 @@ class MainActionView : ActionView {
         }
 
         fun updateItemSize(modelItem: ModelItem, newSize: Float, showAnim: Boolean) {
-            val oldSize = modelItem.view.width.toFloat()
-            if (newSize != oldSize) {
-                if (showAnim) {
-                    ValueAnimator.ofFloat(oldSize, newSize).apply {
-                        duration = 150
-                        interpolator = LinearInterpolator()
-                        addUpdateListener { animator ->
-                            val size = (animator.animatedValue as Float).toInt()
-                            modelItem.view.updateLayoutParams {
-                                width = size
-                                height = size
-                            }
-                        }
-                        start()
-                    }
-                } else {
-                    modelItem.view.updateLayoutParams {
-                        width = newSize.toInt()
-                        height = newSize.toInt()
-                    }
+            val view = modelItem.view
+            val target = newSize.toInt()
+            val oldSize = view.layoutParams.width
+            if (target == oldSize && (showAnim || view.scaleX == 1f)) return
+            val displayedSize = oldSize * view.scaleX
+            view.animate().cancel()
+            if (target != oldSize) {
+                view.updateLayoutParams {
+                    width = target
+                    height = target
                 }
+            }
+            // Keep the final hit box stable while the center item changes size during a drag.
+            val scale = if (showAnim && target > 0) displayedSize / target else 1f
+            view.scaleX = scale
+            view.scaleY = scale
+            if (scale != 1f) {
+                view.animate().scaleX(1f).scaleY(1f).setInterpolator(LinearInterpolator()).setDuration(150).start()
             }
         }
 
@@ -891,25 +926,43 @@ class MainActionView : ActionView {
      */
     inner class SelectItemAction {
         private var selectedModelItem: ModelItem? = null
-        private var selectedTime = 0L
         private var isPress = false
         var actionExecuted = false
-        private var selecting = false
-        private var lastTouchEvent: MotionEvent? = null
+        private val longPress = Runnable {
+            val item = selectedModelItem ?: return@Runnable
+            if (!wheelTouch.isActive || actionExecuted || !isShown) return@Runnable
+            isPress = true
+            if (!disableAllWheelVibrate) VibratorUtils.vibrator(context, true)
+            if (executeAction(isPress, isUp = false)) {
+                hideView()
+            } else {
+                statusCallback.onShowSubView(item)
+            }
+        }
 
         fun onTouchEvent(event: MotionEvent) {
-            lastTouchEvent = event
-            when (event.action) {
+            when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> handleActionDown(event)
                 MotionEvent.ACTION_MOVE -> handleActionMove(event)
-                MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_UP -> handleActionUp(event)
+                MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_UP -> {
+                    removeCallbacks(longPress)
+                    wheelTouch.finish(event.actionMasked, ScreenTouch.from(event))
+                    if (wheelTouch.isCancelled) {
+                        clearSelection()
+                        if (isVisible) hide()
+                    } else if (isShown && !isHiding && !actionExecuted && pendingLayout == null) {
+                        wheelTouch.takeRelease()?.let(::handleActionUp)
+                    }
+                }
             }
         }
 
         fun startNewTouch() {
-            selecting = true
+            removeCallbacks(longPress)
+            wheelTouch = WheelTouch()
             actionExecuted = false
             isPress = false
+            selectedModelItem?.view?.setIsSelected(false)
             selectedModelItem = null
             subActionView.startNewTouch()
         }
@@ -923,38 +976,23 @@ class MainActionView : ActionView {
         }
 
         private fun handleActionMove(event: MotionEvent) {
-            if (!isShown || subActionView.isShown || actionExecuted) return
+            if (!wheelTouch.isActive || !isShown || isHiding || subActionView.isShown || actionExecuted) return
 
             val modelItem = findChildViewUnder(event.rawX, event.rawY)?.let {
                 if (!isConfigMode && it.type == ItemType.INVISIBLE) null else it
             }
-            if (modelItem != null && selectedModelItem == modelItem) return
+            if (modelItem === selectedModelItem) return
             if (modelItem?.type == ItemType.WHITEBOARD) return
 
-            selectedTime = System.currentTimeMillis()
+            removeCallbacks(longPress)
+            selectedModelItem?.view?.setIsSelected(false)
             selectedModelItem = modelItem
             isPress = false
 
             selectedIconManager.updateSelectedIconView(selectedModelItem)
 
-            if (!isConfigMode) {
-                selectedModelItem?.let {
-                    postDelayed({
-                        if (!actionExecuted && isShown && selectedModelItem == modelItem && System.currentTimeMillis() - selectedTime > 450) {
-                            isPress = true
-                            if (!disableAllWheelVibrate) {
-                                VibratorUtils.vibrator(context, true)
-                            }
-                            if (executeAction(isPress, isUp = false)) {
-                                hideView()
-                            } else {
-                                selectedModelItem?.let {
-                                    statusCallback.onShowSubView(it)
-                                }
-                            }
-                        }
-                    }, 500)
-                }
+            if (!isConfigMode && selectedModelItem != null) {
+                postDelayed(longPress, 500)
             }
 
             selectedModelItem?.let {
@@ -968,17 +1006,9 @@ class MainActionView : ActionView {
                     hideView()
                 }
             }
-
-            for (item in modelList) {
-                if (item.view.isSelected && selectedModelItem != item) {
-                    item.view.setIsSelected(false)
-                }
-            }
         }
 
-        private fun handleActionUp(event: MotionEvent) {
-            selecting = false
-            if (!isShown || actionExecuted) return
+        private fun handleActionUp(point: ScreenTouch) {
             if (isSubConfigMode && !subActionView.isShown) {
                 selectedModelItem?.let {
                     showMainItemMenu(it)
@@ -986,23 +1016,22 @@ class MainActionView : ActionView {
                 clearSelection()
                 return
             }
-            selectedCompleted(event)
+            statusCallback.onSelectedCompleted(selectedModelItem, point.x, point.y, isPress)
             executeAction(isPress, isUp = true)
             hideView()
         }
 
         private fun hideView() {
             clearSelection()
-            selectedModelItem = null
-            selectedTime = 0L
             hide()
         }
 
         private fun clearSelection() {
-            modelList.forEach { it.view.setIsSelected(false) }
+            removeCallbacks(longPress)
+            selectedModelItem?.view?.setIsSelected(false)
             selectedIconManager.updateSelectedIconView(null)
             selectedModelItem = null
-            selectedTime = 0L
+            isPress = false
         }
 
         private fun executeAction(isPress: Boolean, isUp: Boolean): Boolean {
@@ -1016,25 +1045,16 @@ class MainActionView : ActionView {
             return false
         }
 
-        fun selectedCompleted(event: MotionEvent) {
-            statusCallback.onSelectedCompleted(selectedModelItem, event.rawX, event.rawY, isPress)
-        }
-
-        /*
-        // In rare cases touch ends before view displays, preventing large icon trigger
-         */
-        fun checkInSelecting(gestureType: GestureTypeEvent): Boolean {
-            if (!selecting &&
-                gestureType.type != GestureType.SINGLE_CLICK &&
-                gestureType.type != GestureType.DOUBLE_CLICK &&
-                gestureType.phase == GesturePhase.TD
-            ) {
-                lastTouchEvent?.let {
-                    selectedCompleted(it)
-                }
-                hideView()
+        fun finishEarlyRelease(gestureType: GestureTypeEvent): Boolean {
+            if (wheelTouch.isActive ||
+                gestureType.type == GestureType.SINGLE_CLICK ||
+                gestureType.type == GestureType.DOUBLE_CLICK ||
+                gestureType.phase != GesturePhase.TD
+            ) return false
+            if (!actionExecuted) {
+                wheelTouch.takeRelease()?.let(::handleActionUp)
             }
-            return selecting
+            return true
         }
     }
 
@@ -1164,9 +1184,7 @@ class MainActionView : ActionView {
 
     inner class SelectedIconManager {
         val selectedIconView = RoundImageTextView(context)
-        var selectedIconAnimator: ViewPropertyAnimator? = null
-        var currentSelectedItem: ModelItem? = null
-        var animRunning = false
+        private var currentSelectedItem: ModelItem? = null
 
         fun initSelectedHintIcon() {
             selectedIconView.apply {
@@ -1186,72 +1204,40 @@ class MainActionView : ActionView {
         }
 
         fun relayoutSelectedIcon(downY: Float = height.toFloat(), enable: Boolean = true) {
+            reset()
             if (downY > height / 2) {
                 selectedIconView.y = height / 3f
             } else {
                 selectedIconView.y = 2 * height / 3f
             }
-            selectedIconView.alpha = 0f
             selectedIconView.isEnabled = enable
+        }
+
+        fun reset() {
+            selectedIconView.animate().cancel()
+            selectedIconView.alpha = 0f
+            currentSelectedItem = null
         }
 
         fun updateSelectedIconView(modelItem: ModelItem?) {
             if (isConfigMode || !selectedIconView.isEnabled) {
-                // If not in active mode or disabled, hide immediately and clear animations
-                selectedIconAnimator?.cancel()
-                selectedIconView.alpha = 0f
-                currentSelectedItem = null
+                reset()
                 return
             }
-
-            // Check whether icon content needs updating
-            val needUpdateIcon = modelItem != currentSelectedItem
-
-            // Ignore update if animating and icon content is unchanged
-            if (animRunning && !needUpdateIcon) {
-                return
-            }
-
-            // Cancel current animation if icon content needs update
-            if (needUpdateIcon) {
-                selectedIconAnimator?.cancel()
-                currentSelectedItem = modelItem
-
-                // Update icon content
-                if (modelItem != null) {
-                    if (modelItem.model.iconType == IconType.TEXT) {
-                        selectedIconView.setText(modelItem.view.textView.text)
-                    } else {
-                        selectedIconView.copyImagePresentationFrom(modelItem.view)
-                    }
+            if (modelItem === currentSelectedItem) return
+            val wasVisible = currentSelectedItem != null
+            currentSelectedItem = modelItem
+            if (modelItem != null) {
+                if (modelItem.model.iconType == IconType.TEXT) {
+                    selectedIconView.setText(modelItem.view.textView.text)
+                } else {
+                    selectedIconView.copyImagePresentationFrom(modelItem.view)
                 }
+                // Moving between items replaces the icon without restarting its fade-in.
+                if (wasVisible) return
             }
-
-            val targetAlpha = if (modelItem == null) 0f else 1f
-            val currentAlpha = selectedIconView.alpha
-
-            // Skip animation if target alpha matches current alpha and icon is unchanged
-            if (targetAlpha == currentAlpha && !needUpdateIcon) {
-                return
-            }
-
-            // Create new animation
-            selectedIconAnimator = selectedIconView.animate()
-                .alpha(targetAlpha)
-                .setDuration(150)
-                .withStartAction {
-                    animRunning = true
-                }
-                .withEndAction {
-                    animRunning = false
-                    selectedIconAnimator = null
-                    // Clear current selection if target item is null on animation end
-                    if (modelItem == null) {
-                        currentSelectedItem = null
-                    }
-                }.apply { start() }
+            selectedIconView.animate().alpha(if (modelItem == null) 0f else 1f).setDuration(150).start()
         }
-
     }
 
     interface StatusCallback {

@@ -17,7 +17,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
@@ -26,6 +25,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.github.lumiagg.gestureevo.R
 import io.github.lumiagg.gestureevo.databinding.ActivitySettingsGuideBinding
+import io.github.lumiagg.gestureevo.search.ContactSearchHelper
 import io.github.lumiagg.gestureevo.search.QuickSearchActivity
 import io.github.lumiagg.gestureevo.settings.guide.QuickSetupController
 import io.github.lumiagg.gestureevo.settings.guide.SettingsGuideState
@@ -58,6 +58,7 @@ class SettingsGuideActivity : AppCompatActivity() {
         if (granted) lifecycleScope.launch {
             settingsStore.saveKey(SearchEngineSettingsActivity.KEY_SEARCH_CONTACT, true)
             refreshOptionalPermissions()
+            ContactSearchHelper.syncContactsToDatabase(applicationContext, force = true)
         }
         else if (!shouldShowRequestPermissionRationale(Manifest.permission.READ_CONTACTS)) {
             openSystemSettings(appDetailsIntent())
@@ -305,10 +306,7 @@ class SettingsGuideActivity : AppCompatActivity() {
         binding.notificationAccessStatus.setText(status(
             packageName in NotificationManagerCompat.getEnabledListenerPackages(this)
         ))
-        binding.contactsStatus.setText(status(
-            ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) ==
-                PackageManager.PERMISSION_GRANTED
-        ))
+        binding.contactsStatus.setText(status(ContactSearchHelper.hasContactPermission(this)))
         val shizukuGranted = Shizuku.pingBinder() &&
             runCatching { Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED }
                 .getOrDefault(false)

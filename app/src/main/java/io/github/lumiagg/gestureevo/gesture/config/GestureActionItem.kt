@@ -4,6 +4,9 @@ import android.content.Context
 import android.net.Uri
 import androidx.core.net.toUri
 import io.github.lumiagg.gestureevo.gesture.config.GestureActionDataManager.buildTag
+import io.github.lumiagg.gestureevo.gesture.ui.GesturePhase
+import io.github.lumiagg.gestureevo.gesture.ui.GestureType
+import io.github.lumiagg.gestureevo.gesture.ui.GestureTypeEvent
 import io.github.lumiagg.gestureevo.R
 import io.github.lumiagg.gestureevo.utils.MoshiUtils
 import io.github.lumiagg.gestureevo.utils.toGestureActionType
@@ -155,7 +158,7 @@ enum class GestureActionType {
     SHOW_ACTION_VIEW, CLICK_THROUGH, SCREEN_CONTENT, SCREEN_CONTENT_FULLSCREEN, SCREEN_SEARCH, SEARCH, PIN_POOL, POINTER, KEYBOARD, OPEN_APP, OTHER_SHORTCUT, OTHER_LINK, CLIPBOARD_ACTION, ACC_ACTION,
     RECENT_APP, OPEN_ACTIVITY, FREEZE_APP, FREEFORM_FOREGROUND, OPEN_SHELL, TEMP_DND,
     PAUSE_GESTURE,
-    NONE, SIDE_APP_INDEX;
+    NONE, SIDE_APP_INDEX, VOLUME_SLIDE, BRIGHTNESS_SLIDE, COLOR_PICKER;
 
     fun showName(context: Context): String {
         return when (this) {
@@ -182,8 +185,13 @@ enum class GestureActionType {
             TEMP_DND -> context.getString(R.string.gesture_action_temp_dnd)
             PAUSE_GESTURE -> context.getString(R.string.gesture_action_pause_gesture)
             SIDE_APP_INDEX -> context.getString(R.string.gesture_action_side_app_index)
+            VOLUME_SLIDE -> context.getString(R.string.gesture_action_volume_slide)
+            BRIGHTNESS_SLIDE -> context.getString(R.string.gesture_action_brightness_slide)
+            COLOR_PICKER -> context.getString(R.string.gesture_action_color_picker)
         }
     }
+
+    fun isSlideAdjustment(): Boolean = this == VOLUME_SLIDE || this == BRIGHTNESS_SLIDE
 
     fun isQuickSearchWhitelisted(): Boolean = this in QUICK_SEARCH_WHITELIST
 
@@ -215,4 +223,12 @@ enum class GestureActionType {
             }
         }
     }
+}
+
+internal fun GestureTypeEvent.supportsSlideAdjustment(): Boolean = when (type) {
+    GestureType.SWIPE_LEFT, GestureType.SWIPE_RIGHT, GestureType.SWIPE_UP, GestureType.SWIPE_DOWN,
+    GestureType.SWIPE_OBLIQUE_UP, GestureType.SWIPE_OBLIQUE_DOWN ->
+        phase == GesturePhase.TD || phase == GesturePhase.SP
+    GestureType.LONG_PRESS -> phase == GesturePhase.TD
+    GestureType.SINGLE_CLICK, GestureType.DOUBLE_CLICK, GestureType.TOUCH -> false
 }

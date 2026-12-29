@@ -270,6 +270,14 @@ class ActionProxy(private val context: Context, linkString: String) {
                 producePointerEvent(PointerEvent(enable = true, needShowTouchView = !timeout, side = TriggerSide.peek()))
             }
 
+            GestureActionType.COLOR_PICKER -> {
+                producePointerEvent(PointerEvent(enable = true, colorPicker = true))
+            }
+
+            GestureActionType.VOLUME_SLIDE, GestureActionType.BRIGHTNESS_SLIDE -> {
+                ToastHelper.showInUIThread(context, R.string.gesture_tool_internal_only)
+            }
+
             GestureActionType.SIDE_APP_INDEX -> {
                 sideAppIndexEventBus.emit(TriggerSide.peek() ?: TriggerSide.RIGHT)
             }

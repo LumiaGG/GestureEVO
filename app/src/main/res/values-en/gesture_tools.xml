@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="gesture_action_volume_slide">Slide to adjust volume</string>
+  <string name="gesture_action_brightness_slide">Slide to adjust brightness</string>
+  <string name="gesture_action_color_picker">Screen color picker</string>
+  <string name="volume_slide_description">Keep your finger down. Slide up to raise media volume or down to lower it.</string>
+  <string name="brightness_slide_description">Keep your finger down. Slide up to brighten the screen or down to dim it. Allow changes to system settings and turn off adaptive brightness.</string>
+  <string name="color_picker_description">Tap or drag to pick a color. Release to copy its HEX value. Drag the precision pad to move one pixel at a time.</string>
+  <string name="slide_binding_hint">Assign to Trigger for a swipe or long press. To adjust after pausing on an inward swipe, set Trigger to None for that direction, then assign this action to Pause.</string>
+  <string name="slide_delay_unsupported">Slide controls need to respond immediately. Remove the action delay.</string>
+  <string name="color_picker_binding_hint">Assign the screen color picker to a gesture or wheel on Android 11 or later.</string>
+</resources>

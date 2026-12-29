@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="adjustment_brightness_permission">请在亮度调节动作设置中允许修改系统设置</string>
+  <string name="adjustment_brightness_auto">请先关闭自动亮度，再滑动调节</string>
+  <string name="adjustment_brightness_range">无法确认此设备的亮度范围</string>
+  <string name="adjustment_brightness_failed">无法调节屏幕亮度，请检查系统设置</string>
+  <string name="adjustment_volume_fixed">当前设备不支持调节媒体音量</string>
+  <string name="adjustment_volume_failed">无法调节媒体音量，请检查系统设置</string>
+</resources>

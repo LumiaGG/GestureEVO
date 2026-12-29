@@ -1,0 +1,32 @@
+<resources>
+  <string name="search_bottom_bar_title">底部操作栏</string>
+  <string name="search_bottom_bar_summary">配置固定入口和最近使用的应用</string>
+  <string name="search_bottom_bar_long_press_app_freeze">长按应用切换冻结状态</string>
+  <string name="search_bottom_bar_long_press_app_freeze_summary">开启后，长按搜索结果或底栏中的应用可冻结或解冻。默认长按以小窗打开。</string>
+  <string name="search_app_frozen_description">%1$s，已冻结</string>
+  <string name="search_app_frozen_feedback">已冻结 %1$s</string>
+  <string name="search_app_unfrozen_feedback">已解冻 %1$s</string>
+  <string name="search_app_freeze_update_failed">无法切换 %1$s 的冻结状态</string>
+  <string name="search_bottom_bar_group">分组</string>
+  <string name="search_bottom_bar_contacts">联系人</string>
+  <string name="search_bottom_bar_shortcuts">快捷方式</string>
+  <string name="search_bottom_bar_recents">最近使用的应用</string>
+  <string name="search_bottom_bar_apps">固定应用</string>
+  <string name="search_bottom_bar_show_group">显示此分组</string>
+  <string name="search_bottom_bar_rows">行数</string>
+  <string name="search_bottom_bar_columns">列数</string>
+  <string name="search_bottom_bar_drag_to_sort">长按拖动排序</string>
+  <string name="search_bottom_bar_add_pin">添加固定项</string>
+  <string name="search_bottom_bar_remove_mode">长按移除</string>
+  <string name="search_bottom_bar_finish_removing">完成移除</string>
+  <string name="search_bottom_bar_empty_pins">点按右上角的＋添加固定项</string>
+  <string name="search_bottom_bar_unavailable_item">不可用的固定项</string>
+  <string name="search_bottom_bar_pin_action_description">%1$s，%2$s</string>
+  <string name="search_bottom_bar_picker_empty">没有可添加的项目</string>
+  <string name="search_bottom_bar_picker_load_failed">无法加载可添加的项目</string>
+  <string name="search_bottom_bar_contact_permission">允许访问联系人后才能添加</string>
+  <string name="search_bottom_bar_show_engines">显示搜索引擎栏</string>
+  <string name="search_bottom_bar_update_failed">无法更新底栏设置</string>
+  <string name="menu_search_bottom_bar_pin">添加到底栏</string>
+  <string name="menu_search_bottom_bar_unpin">从底栏移除</string>
+</resources>

@@ -7,6 +7,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class QuickSetupConfigTest {
+    @Test fun slideToolsRequireAnActiveTriggerTouchAndThePickerRequiresAndroidEleven() {
+        val draft = QuickSetupConfig.default()
+        for (type in listOf(GestureActionType.VOLUME_SLIDE, GestureActionType.BRIGHTNESS_SLIDE)) {
+            val slide = createGuideAction(type)
+            draft.withGesture(QuickGesture.SWIPE_IN, slide).validate(24)
+            draft.withGesture(QuickGesture.LONG_PRESS, slide).validate(24)
+            assertInvalid(draft.withGesture(QuickGesture.TAP, slide))
+            assertInvalid(draft.copy(wheelItems = listOf(slide)))
+            val longAction = createGuideAction(GestureActionType.SEARCH).apply { secondStageLink = slide.firstStageLink }
+            assertInvalid(draft.copy(wheelItems = listOf(longAction)))
+        }
+        val picker = draft.copy(wheelItems = listOf(createGuideAction(GestureActionType.COLOR_PICKER)))
+        assertInvalid(picker, 29)
+        picker.validate(30)
+    }
+
     @Test fun defaultsWorkOnTheOldestSupportedAndroidVersion() {
         val config = QuickSetupConfig.default()
         config.validate(24)

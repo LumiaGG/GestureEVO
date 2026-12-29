@@ -2,6 +2,11 @@ package io.github.lumiagg.gestureevo.settings.ui
 
 import io.github.lumiagg.gestureevo.R
 import io.github.lumiagg.gestureevo.gesture.config.GestureActionType
+import io.github.lumiagg.gestureevo.gesture.config.supportsSlideAdjustment
+import io.github.lumiagg.gestureevo.gesture.ui.GesturePhase
+import io.github.lumiagg.gestureevo.gesture.ui.GestureType
+import io.github.lumiagg.gestureevo.gesture.ui.GestureTypeEvent
+import io.github.lumiagg.gestureevo.settings.canBindSlideAdjustment
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -14,16 +19,60 @@ class ActionCatalogTest {
     }
 
     @Test fun unifiedCatalogIncludesEveryExistingActionType() {
-        val choices = actionCategories(36).flatMap { it.second }
+        val choices = actionCategories(36, allowSlideAdjustment = true).flatMap { it.second }
         assertEquals(GestureActionType.entries.toSet(), choices.map { it.type }.toSet())
         assertEquals(choices.size, choices.distinctBy { it.type to it.parameters }.size)
     }
 
     @Test fun externalActionsExcludeUnsupportedChoicesBeforeSearching() {
-        val choices = actionCategories(36, allowWheel = false, allowNone = false, allowClickThrough = false)
+        val choices = actionCategories(36, externalAction = true)
             .flatMap { it.second }
-        val excluded = setOf(GestureActionType.SHOW_ACTION_VIEW, GestureActionType.NONE, GestureActionType.CLICK_THROUGH)
+        val excluded = setOf(
+            GestureActionType.SHOW_ACTION_VIEW, GestureActionType.NONE, GestureActionType.CLICK_THROUGH,
+            GestureActionType.VOLUME_SLIDE, GestureActionType.BRIGHTNESS_SLIDE, GestureActionType.COLOR_PICKER
+        )
         assertEquals(GestureActionType.entries.toSet() - excluded, choices.map { it.type }.toSet())
+    }
+
+    @Test fun onlyContinuousTouchPhasesCanStartAdjustment() {
+        val swipes = setOf(
+            GestureType.SWIPE_LEFT, GestureType.SWIPE_RIGHT, GestureType.SWIPE_UP, GestureType.SWIPE_DOWN,
+            GestureType.SWIPE_OBLIQUE_UP, GestureType.SWIPE_OBLIQUE_DOWN
+        )
+        for (type in GestureType.entries) {
+            val expected = when (type) {
+                in swipes -> setOf(GesturePhase.TD, GesturePhase.SP)
+                GestureType.LONG_PRESS -> setOf(GesturePhase.TD)
+                else -> emptySet()
+            }
+            assertEquals(type.name, expected, GesturePhase.entries.filter {
+                GestureTypeEvent(type, it).supportsSlideAdjustment()
+            }.toSet())
+        }
+    }
+
+    @Test fun pauseBindingsRequireAnUnusedTriggerAndEveryBatchTargetMustQualify() {
+        val press = GestureTypeEvent(GestureType.LONG_PRESS, GesturePhase.TD)
+        val swipe = GestureTypeEvent(GestureType.SWIPE_LEFT, GesturePhase.TD)
+        val pause = swipe.copy(phase = GesturePhase.SP)
+        assertTrue(canBindSlideAdjustment(listOf(press, swipe)) { GestureActionType.SEARCH })
+        assertTrue(canBindSlideAdjustment(listOf(pause)) { GestureActionType.NONE })
+        assertFalse(canBindSlideAdjustment(listOf(pause)) { GestureActionType.SHOW_ACTION_VIEW })
+        assertFalse(canBindSlideAdjustment(listOf(pause)) { null })
+        assertFalse(canBindSlideAdjustment(listOf(swipe, pause)) { GestureActionType.NONE })
+        assertFalse(canBindSlideAdjustment(listOf(swipe, swipe.copy(phase = GesturePhase.RD))) { GestureActionType.NONE })
+    }
+
+    @Test fun wheelAndQuickSearchExcludeAdjustmentsAndThePickerRequiresAndroidEleven() {
+        val wheel = actionCategories(30).flatMap { it.second }.map { it.type }
+        assertFalse(wheel.any { it.isSlideAdjustment() })
+        assertTrue(GestureActionType.COLOR_PICKER in wheel)
+        assertFalse(actionCategories(29).flatMap { it.second }.any { it.type == GestureActionType.COLOR_PICKER })
+        for (type in listOf(GestureActionType.VOLUME_SLIDE, GestureActionType.BRIGHTNESS_SLIDE)) {
+            assertFalse(type.isQuickSearchWhitelisted())
+            assertFalse(type.canBindTool(36, externalAction = true, allowSlideAdjustment = true))
+            assertTrue(type.canBindTool(24, externalAction = false, allowSlideAdjustment = true))
+        }
     }
 
     @Test fun navigationPreservesAndroidActionIdsAndVersionRequirements() {

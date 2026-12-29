@@ -1,5 +1,6 @@
 package io.github.lumiagg.gestureevo.pointer
 
+import android.os.Build
 import android.view.View
 import android.view.accessibility.AccessibilityEvent
 import androidx.constraintlayout.widget.ConstraintLayout
@@ -37,6 +38,7 @@ internal class PointerHoverMenuController(
     private val onScreenAction: suspend (PointerHoverAction, Point, () -> Boolean) -> Unit,
     private val onSelectionPreview: (Point?) -> Unit,
     private val isCoordinateSpaceCurrent: () -> Boolean,
+    private val onPickColor: (Point) -> Unit,
 ) {
     private val state = PointerHoverState()
     private val menuLazy = lazy {
@@ -60,12 +62,16 @@ internal class PointerHoverMenuController(
     private var vibrate = false
     private val selection = PointerMenuSelection()
     private var lastInputY = 0f
-    private val baseActions = listOf(
+    private val pointerActions = listOf(
         PointerHoverAction.SELECT,
         PointerHoverAction.LONG_PRESS,
         PointerHoverAction.DOUBLE_TAP,
     )
-    private val linkActions = baseActions + PointerHoverAction.OPEN_LINK
+    private val colorActions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        listOf(PointerHoverAction.COLOR_PICKER)
+    } else emptyList()
+    private val baseActions = pointerActions + colorActions
+    private val linkActions = pointerActions + PointerHoverAction.OPEN_LINK + colorActions
     private var actions = baseActions
 
     val ownsInteraction: Boolean get() = state.hasOpened || state.phase == PointerHoverState.Phase.FINISHED
@@ -163,6 +169,10 @@ internal class PointerHoverMenuController(
         val capturedLinks = links.toList()
         closePreview()
         if (action != null && isCoordinateSpaceCurrent() && targetWindow?.matches(service) == true) {
+            if (action == PointerHoverAction.COLOR_PICKER) {
+                onPickColor(target)
+                return true
+            }
             service.launch(Dispatchers.Main.immediate) {
                 if (!targetWindow.matches(service)) return@launch
                 try {
@@ -217,7 +227,7 @@ internal class PointerHoverMenuController(
 }
 
 /** No node survives capture. Recheck before injecting, since closing overlays can change focus. */
-private data class PointerWindow(val id: Int, val packageName: String) {
+internal data class PointerWindow(val id: Int, val packageName: String) {
     fun matches(service: GestureService): Boolean = capture(service) == this
 
     companion object {

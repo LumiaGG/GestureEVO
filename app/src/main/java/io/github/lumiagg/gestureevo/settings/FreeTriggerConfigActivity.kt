@@ -24,6 +24,9 @@ import io.github.lumiagg.gestureevo.gesture.config.FreeTriggerConfig
 import io.github.lumiagg.gestureevo.gesture.config.FreeTriggerDataManager
 import io.github.lumiagg.gestureevo.gesture.config.GestureActionDataManager
 import io.github.lumiagg.gestureevo.gesture.config.GestureActionItem
+import io.github.lumiagg.gestureevo.gesture.config.GestureActionType
+import io.github.lumiagg.gestureevo.gesture.config.supportsSlideAdjustment
+import io.github.lumiagg.gestureevo.gesture.ui.GesturePhase
 import io.github.lumiagg.gestureevo.gesture.ui.TriggerEdgeIndicatorDrawable
 import io.github.lumiagg.gestureevo.gesture.ui.TriggerIndicatorEdges
 import io.github.lumiagg.gestureevo.gesture.ui.defaultTriggerIndicatorColor
@@ -531,8 +534,10 @@ class FreeTriggerConfigActivity : AppCompatActivity() {
     }
 
     private fun startActionSelection(gestureTypeEvent: GestureTypeEvent) {
+        val targets = pendingBatchEvents.ifEmpty { listOf(gestureTypeEvent) }
         val intent = Intent(this, GestureAddActionActivity::class.java).apply {
             putExtra("triggerActionMode", true)
+            putExtra(GestureAddActionActivity.EXTRA_ALLOW_SLIDE_ADJUSTMENT, allowsSlideAdjustment(targets))
             putExtra("tag", trigger.tag)
             putExtra("expectItemTag", gestureTypeEvent.toActionKey())
             trigger.getGestureAction(gestureTypeEvent.toActionKey())?.let {
@@ -541,6 +546,10 @@ class FreeTriggerConfigActivity : AppCompatActivity() {
             }
         }
         actionSelectionLauncher.launch(intent)
+    }
+
+    private fun allowsSlideAdjustment(events: List<GestureTypeEvent>) = canBindSlideAdjustment(events) {
+        trigger.getGestureAction(it.toActionKey())?.firstStageAction
     }
 
     private fun registerSelectionLauncher() {
@@ -565,6 +574,7 @@ class FreeTriggerConfigActivity : AppCompatActivity() {
         val primaryEvent = uniqueEvents.firstOrNull() ?: return
         val primaryKey = primaryEvent.toActionKey()
         val templateItem = trigger.getGestureAction(primaryKey) ?: return
+        if (templateItem.firstStageAction.isSlideAdjustment() && !allowsSlideAdjustment(uniqueEvents)) return
         val templateJson = templateItem.toJson()
         withContext(Dispatchers.IO) {
             uniqueEvents.drop(1).forEach { event ->
@@ -586,4 +596,15 @@ class FreeTriggerConfigActivity : AppCompatActivity() {
             }
         }
     }
+}
+
+internal fun canBindSlideAdjustment(
+    events: List<GestureTypeEvent>,
+    triggerAction: (GestureTypeEvent) -> GestureActionType?
+): Boolean = events.isNotEmpty() && events.all { event ->
+    if (!event.supportsSlideAdjustment()) return@all false
+    if (event.phase != GesturePhase.SP) return@all true
+    // The trigger phase consumes the swipe unless it is explicitly set to None.
+    val start = event.copy(phase = GesturePhase.TD)
+    start !in events && triggerAction(start) == GestureActionType.NONE
 }

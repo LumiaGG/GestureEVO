@@ -6,6 +6,7 @@ import io.github.lumiagg.gestureevo.gesture.config.GestureActionItem
 import io.github.lumiagg.gestureevo.gesture.config.GestureActionType
 import io.github.lumiagg.gestureevo.gesture.ui.RoundImageTextView
 import io.github.lumiagg.gestureevo.gesture.ui.gestureActionIcon
+import io.github.lumiagg.gestureevo.settings.ui.toolDescription
 
 internal val GestureActionItem.guideActionType: GestureActionType
     get() = runCatching { parseActionLink(firstStageLink.orEmpty()).first }.getOrDefault(GestureActionType.NONE)
@@ -46,6 +47,7 @@ internal fun GestureActionItem.label(context: Context): String {
 
 internal fun GestureActionItem.description(context: Context): String {
     val type = guideActionType
+    type.toolDescription?.let { return context.getString(it) }
     val resource = when (type) {
         GestureActionType.NONE -> R.string.quick_setup_action_none_desc
         GestureActionType.SHOW_ACTION_VIEW -> R.string.quick_setup_action_wheel_desc
