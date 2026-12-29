@@ -31,12 +31,28 @@ internal data class ActionChoice(
     fun label(activity: AppCompatActivity): String = title?.let(activity::getString) ?: type.showName(activity)
 }
 
+internal fun GestureActionType.canBindTool(sdk: Int, externalAction: Boolean, allowSlideAdjustment: Boolean): Boolean =
+    when {
+        isSlideAdjustment() -> !externalAction && allowSlideAdjustment
+        this == GestureActionType.COLOR_PICKER -> !externalAction && sdk >= Build.VERSION_CODES.R
+        else -> true
+    }
+
+internal val GestureActionType.toolDescription: Int?
+    get() = when (this) {
+        GestureActionType.VOLUME_SLIDE -> R.string.volume_slide_description
+        GestureActionType.BRIGHTNESS_SLIDE -> R.string.brightness_slide_description
+        GestureActionType.COLOR_PICKER -> R.string.color_picker_description
+        else -> null
+    }
+
 internal fun showActionSelectBottomSheet(
     activity: AppCompatActivity,
     current: GestureActionLink,
     allowWheel: Boolean = true,
     allowNone: Boolean = true,
-    allowClickThrough: Boolean = true,
+    externalAction: Boolean = false,
+    allowSlideAdjustment: Boolean = false,
     onSelected: (ActionChoice) -> Unit
 ) {
     val context = DynamicColorUtils.dynamicThemedContext(activity)
@@ -49,7 +65,7 @@ internal fun showActionSelectBottomSheet(
     activity.lifecycle.addObserver(observer)
     dialog.setOnDismissListener { activity.lifecycle.removeObserver(observer) }
 
-    val categories = actionCategories(Build.VERSION.SDK_INT, allowWheel, allowNone, allowClickThrough)
+    val categories = actionCategories(Build.VERSION.SDK_INT, allowWheel, allowNone, externalAction, allowSlideAdjustment)
     fun render(query: String) {
         binding.actionCategories.removeAllViews()
         var count = 0
@@ -100,6 +116,9 @@ internal fun showActionSelectBottomSheet(
                         GestureActionType.CLIPBOARD_ACTION -> R.drawable.ic_baseline_content_copy_24
                         GestureActionType.SHOW_ACTION_VIEW -> R.drawable.baseline_menu_24
                         GestureActionType.SIDE_APP_INDEX -> R.drawable.ic_side_app_index_24
+                        GestureActionType.VOLUME_SLIDE -> R.drawable.ic_volume_slide_24
+                        GestureActionType.BRIGHTNESS_SLIDE -> R.drawable.ic_brightness_slide_24
+                        GestureActionType.COLOR_PICKER -> R.drawable.ic_color_picker_24
                         else -> R.drawable.baseline_gesture_24
                     })
                     imageTintList = ColorStateList.valueOf(DynamicColorUtils.primaryColor)
@@ -112,7 +131,8 @@ internal fun showActionSelectBottomSheet(
                     setTextColor(DynamicColorUtils.onSurfaceColor)
                 })
                 text.addView(TextView(context).apply {
-                    setText(if (choice.parameters == null) R.string.action_requires_config else R.string.action_ready)
+                    setText(choice.type.toolDescription ?:
+                        if (choice.parameters == null) R.string.action_requires_config else R.string.action_ready)
                     setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodySmall)
                     setTextColor(DynamicColorUtils.onSurfaceVariantColor)
                 })
@@ -149,7 +169,8 @@ internal fun actionCategories(
     sdk: Int,
     allowWheel: Boolean = true,
     allowNone: Boolean = true,
-    allowClickThrough: Boolean = true
+    externalAction: Boolean = false,
+    allowSlideAdjustment: Boolean = false
 ): List<Pair<Int, List<ActionChoice>>> {
     fun simple(type: GestureActionType) = ActionChoice(type, parameters = emptyMap())
     fun navigation(id: Int, title: Int) = ActionChoice(GestureActionType.ACC_ACTION, title, mapOf("accAction" to id.toString()))
@@ -167,8 +188,9 @@ internal fun actionCategories(
         R.string.quick_setup_category_tools to listOf(
             simple(GestureActionType.SEARCH), simple(GestureActionType.SCREEN_SEARCH),
             simple(GestureActionType.SCREEN_CONTENT), simple(GestureActionType.SCREEN_CONTENT_FULLSCREEN),
-            simple(GestureActionType.PIN_POOL), simple(GestureActionType.POINTER), simple(GestureActionType.KEYBOARD)
-        ),
+            simple(GestureActionType.PIN_POOL), simple(GestureActionType.POINTER), simple(GestureActionType.COLOR_PICKER),
+            simple(GestureActionType.KEYBOARD), simple(GestureActionType.VOLUME_SLIDE), simple(GestureActionType.BRIGHTNESS_SLIDE)
+        ).filter { it.type.canBindTool(sdk, externalAction, allowSlideAdjustment) },
         R.string.quick_setup_category_apps to listOf(
             simple(GestureActionType.SIDE_APP_INDEX),
             ActionChoice(GestureActionType.OPEN_APP), ActionChoice(GestureActionType.OPEN_ACTIVITY),
@@ -176,14 +198,14 @@ internal fun actionCategories(
             simple(GestureActionType.FREEFORM_FOREGROUND)
         ),
         R.string.action_category_gestures to listOfNotNull(
-            ActionChoice(GestureActionType.SHOW_ACTION_VIEW).takeIf { allowWheel },
+            ActionChoice(GestureActionType.SHOW_ACTION_VIEW).takeIf { !externalAction && allowWheel },
             ActionChoice(GestureActionType.PAUSE_GESTURE),
-            simple(GestureActionType.CLICK_THROUGH).takeIf { allowClickThrough }
+            simple(GestureActionType.CLICK_THROUGH).takeUnless { externalAction }
         ),
         R.string.quick_setup_category_other to listOfNotNull(
             ActionChoice(GestureActionType.OTHER_LINK), ActionChoice(GestureActionType.OPEN_SHELL),
             ActionChoice(GestureActionType.CLIPBOARD_ACTION), ActionChoice(GestureActionType.TEMP_DND),
-            simple(GestureActionType.NONE).takeIf { allowNone }
+            simple(GestureActionType.NONE).takeIf { !externalAction && allowNone }
         ),
         R.string.quick_setup_category_system to system
     )

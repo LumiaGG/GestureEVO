@@ -45,6 +45,7 @@ class SearchEngineManager(
     private val iconBindings = WeakHashMap<RoundImageTextView, Any>()
     private var engineDataLoaded = false
     private var engineLoad: Job? = null
+    private var engineBarAllowed = true
     private var pendingSearch: Pair<String, Boolean>? = null
 
     private val lifecycleScope: LifecycleCoroutineScope
@@ -167,10 +168,16 @@ class SearchEngineManager(
         }
     }
 
+    internal fun setEngineBarAllowed(allowed: Boolean) {
+        engineBarAllowed = allowed
+        updateSearchEngineCardVisibility()
+    }
+
     private fun updateSearchEngineCardVisibility() {
         val visible = !engineDataLoaded || searchEngines.isNotEmpty()
         binding.engineIcon.isVisible = visible
-        binding.bottomEngineCard.isVisible = visible
+        binding.enginePager.isVisible = visible && engineBarAllowed
+        binding.bottomEngineCard.isVisible = binding.enginePager.isVisible || binding.searchBottomBar.isVisible
     }
 
     private fun clickSearchEngine(engine: SearchEngine, isPress: Boolean) {

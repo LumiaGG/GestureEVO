@@ -26,17 +26,27 @@ suspend fun syncAppCatalog(context: Context) = appSyncMutex.withLock {
     syncAppCatalogUnlocked(context)
 }
 
-private suspend fun syncAppCatalogUnlocked(context: Context) = withContext(Dispatchers.IO) {
+private fun installedApplications(context: Context): Map<String, ApplicationInfo> {
     val pm = context.packageManager
     val flags = PackageManager.MATCH_UNINSTALLED_PACKAGES
-    val installedApps = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(flags.toLong()))
     } else {
         @Suppress("DEPRECATION")
         pm.getInstalledApplications(flags)
     }.filter { it.flags and ApplicationInfo.FLAG_INSTALLED != 0 }
         .associateBy { it.packageName }
+}
 
+internal suspend fun restoreAppCatalog(context: Context, restore: suspend (List<APPModel>) -> Unit) =
+    appSyncMutex.withLock {
+        val apps = installedApplications(context).values.map { newCatalogApp(context, it) }
+        check(apps.isNotEmpty()) { "Unable to read installed apps" }
+        restore(apps)
+    }
+
+private suspend fun syncAppCatalogUnlocked(context: Context) = withContext(Dispatchers.IO) {
+    val installedApps = installedApplications(context)
     val database = DatabaseManager.db
     database.withTransaction {
         val dao = database.appDao

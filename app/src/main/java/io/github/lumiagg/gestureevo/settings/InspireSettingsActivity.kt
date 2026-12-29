@@ -42,6 +42,7 @@ import io.github.lumiagg.gestureevo.settings.ui.IntegerSliderBottomSheet
 import io.github.lumiagg.gestureevo.settings.ui.PointerTouchAreaOffsetBottomSheet
 import io.github.lumiagg.gestureevo.settings.ui.SelectAPPCallBack
 import io.github.lumiagg.gestureevo.settings.ui.SettingsChoiceRow
+import io.github.lumiagg.gestureevo.settings.ui.TranslationAppSelectBottomSheet
 import io.github.lumiagg.gestureevo.settings.ui.showEditTextBottomSheet
 import io.github.lumiagg.gestureevo.sideappindex.KEY_SIDE_APP_INDEX_REVERSE_LETTERS
 import io.github.lumiagg.gestureevo.utils.ToastHelper
@@ -50,7 +51,9 @@ import io.github.lumiagg.gestureevo.utils.readKey
 import io.github.lumiagg.gestureevo.utils.saveKey
 import io.github.lumiagg.gestureevo.utils.settingsStore
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class InspireSettingsActivity : AppCompatActivity() {
     private lateinit var binding: ActivityInspireSettingsBinding
@@ -314,7 +317,7 @@ class InspireSettingsActivity : AppCompatActivity() {
             textView = binding.selectedTranslationAppText,
             clearButton = binding.clearTranslationAppButton,
             value = if (translationApp.isEmpty()) notSelection
-            else appDisplayName(applicationContext, translationApp) ?: notSelection
+            else withContext(Dispatchers.IO) { appDisplayName(applicationContext, translationApp) } ?: notSelection
         )
 
         // Image app
@@ -622,14 +625,20 @@ class InspireSettingsActivity : AppCompatActivity() {
     }
 
     private fun openAppSelector(key: String, textView: TextView, clearButton: View) {
-        DefaultSelectAPPBottomSheet(this, lifecycleScope, object : SelectAPPCallBack {
+        val callback = object : SelectAPPCallBack {
             override fun selectCompleted(model: APPModel) {
                 updateSelectionRow(textView, clearButton, model.name)
                 lifecycleScope.launch {
                     settingsStore.saveKey(key, model.pkgName)
                 }
             }
-        }).show()
+        }
+        val selector = if (key == KEY_TRANSLATION_APP) {
+            TranslationAppSelectBottomSheet(this, lifecycleScope, callback)
+        } else {
+            DefaultSelectAPPBottomSheet(this, lifecycleScope, callback)
+        }
+        selector.show()
     }
 
     private fun showSearchConfigDialog() {

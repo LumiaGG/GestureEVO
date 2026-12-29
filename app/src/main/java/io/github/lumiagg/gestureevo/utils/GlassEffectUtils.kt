@@ -15,6 +15,9 @@ import androidx.core.graphics.ColorUtils
 import androidx.annotation.RequiresApi
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.MaterialColors
+import io.github.lumiagg.gestureevo.diagnostics.AppLogger
+import io.github.lumiagg.gestureevo.diagnostics.LogLevel
+import io.github.lumiagg.gestureevo.diagnostics.LogModule
 
 object GlassEffectUtils {
     private const val BACKGROUND_BLUR_RADIUS = 72
@@ -51,14 +54,21 @@ object GlassEffectUtils {
 
     @RequiresApi(Build.VERSION_CODES.S)
     private fun applyWindowBlurRadius(window: Window, radius: Int) {
-        if (radius > 0) {
-            window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-        }
         val params = window.attributes
+        val mask = WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+        val targetFlag = if (radius > 0) mask else 0
+        val previousRadius = params.blurBehindRadius
+        val previousFlags = params.flags
+        if (previousRadius == radius && previousFlags and mask == targetFlag) return
+
+        // setFlags dispatches the window's live attributes, including the new radius.
         params.blurBehindRadius = radius
-        runCatching { window.attributes = params }
-        if (radius == 0) {
-            window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        try {
+            window.setFlags(targetFlag, mask)
+        } catch (error: RuntimeException) {
+            params.blurBehindRadius = previousRadius
+            params.flags = previousFlags
+            AppLogger.event(LogModule.OVERLAY, "window_blur_failed", LogLevel.WARN, error = error)
         }
     }
 
@@ -149,23 +159,7 @@ object GlassEffectUtils {
         enabled: Boolean,
         blurRadius: Float = 28f.dp2px,
     ) {
-        if (enabled) {
-            applyCardShadow(card, blurRadius)
-            return
-        }
         val parent = card.parent as? ViewGroup ?: return
-        for (index in 0 until parent.childCount) {
-            val child = parent.getChildAt(index)
-            if (child is SoftGlassShadowView && child.tag === card) {
-                child.visibility = View.GONE
-            }
-        }
-    }
-
-    private fun applyCardShadow(card: MaterialCardView, blurRadius: Float) {
-        val parent = card.parent as? ViewGroup ?: return
-        parent.clipChildren = false
-        parent.clipToPadding = false
         var shadow: SoftGlassShadowView? = null
         for (index in 0 until parent.childCount) {
             val child = parent.getChildAt(index)
@@ -174,7 +168,12 @@ object GlassEffectUtils {
                 break
             }
         }
-        shadow?.visibility = View.VISIBLE
+        if (!enabled) {
+            if (shadow != null) parent.removeView(shadow)
+            return
+        }
+        if (parent.clipChildren) parent.clipChildren = false
+        if (parent.clipToPadding) parent.clipToPadding = false
         val attached = shadow ?: SoftGlassShadowView(card.context, blurRadius).also { created ->
             created.tag = card
             val params = if (parent is ConstraintLayout) {
@@ -182,25 +181,25 @@ object GlassEffectUtils {
             } else {
                 ViewGroup.MarginLayoutParams(0, 0)
             }
-            parent.addView(created, parent.indexOfChild(card), params)
             val listener = ViewTreeObserver.OnPreDrawListener {
-                placePanelShadow(card, created)
+                if (created.parent === parent) {
+                    if (card.parent === parent) placePanelShadow(card, created)
+                    else parent.removeView(created)
+                }
                 true
             }
-            card.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
-                override fun onViewAttachedToWindow(v: android.view.View) {
+            created.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {
                     v.viewTreeObserver.addOnPreDrawListener(listener)
                 }
 
-                override fun onViewDetachedFromWindow(v: android.view.View) {
+                override fun onViewDetachedFromWindow(v: View) {
                     if (v.viewTreeObserver.isAlive) {
                         v.viewTreeObserver.removeOnPreDrawListener(listener)
                     }
                 }
             })
-            if (card.isAttachedToWindow) {
-                card.viewTreeObserver.addOnPreDrawListener(listener)
-            }
+            parent.addView(created, parent.indexOfChild(card), params)
         }
         placePanelShadow(card, attached)
     }
@@ -221,16 +220,15 @@ object GlassEffectUtils {
         val height = (cardHeight + blur * 2f).toInt()
         val left = (card.x - blur).toInt()
         val top = (card.y - blur).toInt()
+        if (shadow.alpha != card.alpha) shadow.alpha = card.alpha
         if (
             shadow.left == left &&
             shadow.top == top &&
             shadow.width == width &&
-            shadow.height == height &&
-            shadow.alpha == card.alpha
+            shadow.height == height
         ) {
             return
         }
-        if (shadow.alpha != card.alpha) shadow.alpha = card.alpha
         shadow.layout(left, top, left + width, top + height)
     }
 

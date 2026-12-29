@@ -10,11 +10,13 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.github.lumiagg.gestureevo.db.ExternalActionPermissionModel
+import io.github.lumiagg.gestureevo.gesture.config.GestureActionType
 import io.github.lumiagg.gestureevo.settings.ui.SettingsNavRow
 import io.github.lumiagg.gestureevo.utils.ActionProxy
 import io.github.lumiagg.gestureevo.utils.ExternalActionPermissionStore
 import io.github.lumiagg.gestureevo.utils.GestureActionLink
 import io.github.lumiagg.gestureevo.utils.ToastHelper
+import io.github.lumiagg.gestureevo.utils.toGestureActionType
 import kotlinx.coroutines.launch
 
 class ExternalActionProxyActivity : AppCompatActivity() {
@@ -34,6 +36,11 @@ class ExternalActionProxyActivity : AppCompatActivity() {
     }
 
     private fun handleDirectActionLink(uri: Uri) {
+        val type = uri.toGestureActionType()
+        if (type.isSlideAdjustment() || type == GestureActionType.COLOR_PICKER) {
+            showToastAndFinish(R.string.gesture_tool_internal_only)
+            return
+        }
         val link = uri.toString()
         val callerPackage = resolveCallerPackage()
         if (callerPackage == packageName) {

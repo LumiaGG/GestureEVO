@@ -9,6 +9,7 @@ import android.content.pm.ResolveInfo
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.view.View
@@ -56,10 +57,12 @@ import io.github.lumiagg.gestureevo.settings.ui.SelectActivityCallBack
 import io.github.lumiagg.gestureevo.settings.ui.SelectShortcutCallback
 import io.github.lumiagg.gestureevo.settings.ui.ShortcutModel
 import io.github.lumiagg.gestureevo.settings.ui.ShortcutSelectAPPBottomSheet
+import io.github.lumiagg.gestureevo.settings.ui.canBindTool
 import io.github.lumiagg.gestureevo.settings.ui.showActionSelectBottomSheet
 import io.github.lumiagg.gestureevo.settings.ui.showDynamicShortcutSelectBottomSheet
 import io.github.lumiagg.gestureevo.settings.ui.showEditTextBottomSheet
 import io.github.lumiagg.gestureevo.settings.ui.showPieGroupSelectBottomSheet
+import io.github.lumiagg.gestureevo.settings.ui.toolDescription
 import io.github.lumiagg.gestureevo.utils.DynamicColorUtils
 import io.github.lumiagg.gestureevo.utils.GestureActionLink
 import io.github.lumiagg.gestureevo.utils.MAX_ACTION_DELAY_MS
@@ -179,11 +182,6 @@ class GestureAddActionActivity : AppCompatActivity() {
         // Must add timeout parameter when fixed gesture selection is used
         binding.shortAction.actionTimeout.isChecked = true
         binding.shortAction.actionTimeout.isEnabled = false
-        binding.fab.setOnClickListener {
-            val resultIntent = Intent()
-            if (!returnActionItemMode) setResult(RESULT_OK, resultIntent)
-            saveAction(false)
-        }
     }
 
     private fun initExternalActionView() {
@@ -344,13 +342,18 @@ class GestureAddActionActivity : AppCompatActivity() {
         applyLink(configBinding)
     }
 
+    private fun allowsSlideAdjustment(configBinding: ActivityGestureAddActionConfigBinding): Boolean =
+        selectTriggerActionMode && configBinding === binding.shortAction &&
+            intent.getBooleanExtra(EXTRA_ALLOW_SLIDE_ADJUSTMENT, false)
+
     private fun showActionPicker(configBinding: ActivityGestureAddActionConfigBinding) {
         showActionSelectBottomSheet(
             activity = this,
             current = parseValidLink(configBinding.actionLink.text.toString()) ?: GestureActionLink(),
-            allowWheel = !externalActionMode && intent.getBooleanExtra(EXTRA_ALLOW_WHEEL, true),
-            allowNone = !externalActionMode && intent.getBooleanExtra(EXTRA_ALLOW_NONE, true),
-            allowClickThrough = !externalActionMode
+            allowWheel = intent.getBooleanExtra(EXTRA_ALLOW_WHEEL, true),
+            allowNone = intent.getBooleanExtra(EXTRA_ALLOW_NONE, true),
+            externalAction = externalActionMode,
+            allowSlideAdjustment = allowsSlideAdjustment(configBinding)
         ) { choice ->
             if (choice.parameters != null) {
                 val link = GestureActionLink().apply {
@@ -358,7 +361,11 @@ class GestureAddActionActivity : AppCompatActivity() {
                     choice.parameters.forEach { (key, value) -> addParams(key, value) }
                     isTimeout = selectTriggerActionMode || parseValidLink(configBinding.actionLink.text.toString())?.isTimeout == true
                 }
-                commitAction(configBinding, link)
+                if (choice.type == GestureActionType.BRIGHTNESS_SLIDE) {
+                    configureSlideBrightness { commitAction(configBinding, link) }
+                } else {
+                    commitAction(configBinding, link)
+                }
             } else {
                 selectAction(configBinding, choice.type)
             }
@@ -372,11 +379,25 @@ class GestureAddActionActivity : AppCompatActivity() {
         GestureActionLink().parseLink(text)
     }.getOrNull()
 
+    private fun toolError(config: ActivityGestureAddActionConfigBinding, link: GestureActionLink): Int? {
+        val type = link.actionType
+        if (!type.canBindTool(Build.VERSION.SDK_INT, externalActionMode, allowsSlideAdjustment(config))) {
+            return if (type.isSlideAdjustment()) R.string.slide_binding_hint else R.string.color_picker_binding_hint
+        }
+        if (type.isSlideAdjustment() && link.delayMs > 0) return R.string.slide_delay_unsupported
+        return null
+    }
+
     private fun renderConfig(configBinding: ActivityGestureAddActionConfigBinding) {
         val raw = configBinding.actionLink.text.toString()
         val link = parseValidLink(raw)
+        val slide = link?.actionType?.isSlideAdjustment() == true
         updateCopyButtons()
-        configBinding.actionLinkLayout.error = if (raw.isNotBlank() && link == null) getString(R.string.action_link_invalid) else null
+        configBinding.actionLinkLayout.error = when {
+            link != null -> toolError(configBinding, link)?.let(::getString)
+            raw.isNotBlank() -> getString(R.string.action_link_invalid)
+            else -> null
+        }
         configBinding.actionSelect.text = link?.actionType?.showName(this) ?: getString(R.string.gesture_add_action_config_select_event)
         val params = link?.queryList?.toMap().orEmpty()
         val detail = when (link?.actionType) {
@@ -404,7 +425,7 @@ class GestureAddActionActivity : AppCompatActivity() {
                 "inspire" to R.string.clipboard_action_select_share_inspire, "saveImage" to R.string.clipboard_action_select_save_image
             )[params["clipAction"]]?.let(::getString)
             GestureActionType.OPEN_SHELL -> params["shell"]
-            else -> null
+            else -> link?.actionType?.toolDescription?.let(::getString)
         }
         val options = listOfNotNull(
             getString(R.string.gesture_add_action_config_freeform).takeIf { link?.isFreeform == true },
@@ -414,14 +435,18 @@ class GestureAddActionActivity : AppCompatActivity() {
                 .takeIf { link?.isTimeout == true },
             link?.delayMs?.takeIf { it > 0 }?.let { getString(R.string.action_delay_summary, it) }
         )
-        configBinding.actionSummary.text = (listOfNotNull(detail) + options).joinToString(" · ")
-            .ifBlank { link?.actionType?.showName(this) ?: getString(R.string.action_not_selected) }
+        configBinding.actionSummary.text = if (slide) {
+            listOfNotNull(detail, getString(R.string.slide_binding_hint)).joinToString("\n")
+        } else {
+            (listOfNotNull(detail) + options).joinToString(" · ")
+                .ifBlank { link?.actionType?.showName(this) ?: getString(R.string.action_not_selected) }
+        }
         val appOptions = link?.actionType in setOf(GestureActionType.OPEN_APP, GestureActionType.OPEN_ACTIVITY, GestureActionType.OTHER_SHORTCUT)
         configBinding.actionFreeform.isVisible = appOptions || link?.isFreeform == true
         configBinding.actionNewWindow.isVisible = appOptions || link?.isNewWindow == true
         configBinding.actionDualOpen.isVisible = (appOptions && params["pkg"] != null) || link?.isDualOpen == true
         configBinding.configureAction.isVisible = link?.actionType in CONFIGURABLE_ACTIONS
-        configBinding.executionToggle.isVisible = link != null
+        configBinding.executionToggle.isVisible = link != null && !slide
         configBinding.actionDelay.isVisible = when (link?.actionType) {
             null, GestureActionType.NONE, GestureActionType.CLICK_THROUGH -> false
             GestureActionType.SHOW_ACTION_VIEW -> !selectTriggerActionMode
@@ -433,12 +458,12 @@ class GestureAddActionActivity : AppCompatActivity() {
         } else {
             getString(R.string.action_delay_title)
         }
-        if (link == null) configBinding.executionOptions.isVisible = false
+        if (link == null || slide) configBinding.executionOptions.isVisible = false
     }
 
     private fun commitAction(configBinding: ActivityGestureAddActionConfigBinding, link: GestureActionLink) {
         val previous = parseValidLink(configBinding.actionLink.text.toString())
-        link.delayMs = previous?.takeIf { it.actionType == link.actionType }?.delayMs ?: 0
+        link.delayMs = previous?.takeIf { it.actionType == link.actionType && !link.actionType.isSlideAdjustment() }?.delayMs ?: 0
         if (configBinding == binding.shortAction && actionItem.iconType == IconType.OTHER) actionItem.name = null
         fillActionConfig(configBinding, link.buildLink())
         if (configBinding == binding.shortAction && !selectTriggerActionMode && !externalActionMode &&
@@ -981,7 +1006,7 @@ class GestureAddActionActivity : AppCompatActivity() {
         }
     }
 
-    private fun validateDraft(): Boolean {
+    private fun validateDraft(isPlaceHolder: Boolean = false): Boolean {
         val configs = if (externalActionMode || selectTriggerActionMode) listOf(binding.shortAction)
             else listOf(binding.shortAction, binding.longAction)
         for (config in configs) {
@@ -990,12 +1015,17 @@ class GestureAddActionActivity : AppCompatActivity() {
                     (!externalActionMode && !selectTriggerActionMode &&
                         (!actionItem.subActionListTag.isNullOrBlank() || actionItem.iconType == IconType.INVISIBLE ||
                             !binding.longAction.actionLink.text.isNullOrBlank())))) continue
-            if (parseValidLink(raw) == null) {
-                config.actionLinkLayout.isVisible = raw.isNotBlank()
-                config.actionLinkLayout.error = getString(if (raw.isBlank()) R.string.external_action_select_required else R.string.action_link_invalid)
-                Snackbar.make(binding.root, if (raw.isBlank()) R.string.external_action_select_required else R.string.action_link_invalid, Snackbar.LENGTH_LONG).show()
-                return false
+            val link = parseValidLink(raw)
+            val error = when {
+                link != null -> toolError(config, link) ?: continue
+                isPlaceHolder -> continue
+                raw.isBlank() -> R.string.external_action_select_required
+                else -> R.string.action_link_invalid
             }
+            config.actionLinkLayout.isVisible = raw.isNotBlank()
+            config.actionLinkLayout.error = getString(error)
+            Snackbar.make(binding.root, error, Snackbar.LENGTH_LONG).show()
+            return false
         }
         return true
     }
@@ -1021,7 +1051,7 @@ class GestureAddActionActivity : AppCompatActivity() {
     }
 
     private fun saveAction(isPlaceHolder: Boolean) {
-        if (savingAction || (!isPlaceHolder && !validateDraft())) return
+        if (savingAction || !validateDraft(isPlaceHolder)) return
         val savedItem = actionItem.copy().apply {
             firstStageLink = binding.shortAction.actionLink.text.toString()
             secondStageLink = binding.longAction.actionLink.text.toString()
@@ -1044,6 +1074,8 @@ class GestureAddActionActivity : AppCompatActivity() {
                 }
                 if (returnActionItemMode) {
                     setResult(RESULT_OK, Intent().putExtra(EXTRA_ACTION_ITEM, savedItem.toJson(false)))
+                } else if (selectTriggerActionMode) {
+                    setResult(RESULT_OK)
                 }
                 finish()
             } catch (e: CancellationException) {
@@ -1100,6 +1132,7 @@ class GestureAddActionActivity : AppCompatActivity() {
         private const val STATE_SHORTCUT_LONG = "pending_shortcut_long"
         const val EXTRA_ALLOW_WHEEL = "allow_wheel"
         const val EXTRA_ALLOW_NONE = "allow_none"
+        internal const val EXTRA_ALLOW_SLIDE_ADJUSTMENT = "allow_slide_adjustment"
         const val EXTRA_DEFAULT_WHEEL_TAG = "default_wheel_tag"
         const val TAG = "GestureAddActionActivity"
         const val EXTRA_EXTERNAL_ACTION_MODE = "extra_external_action_mode"

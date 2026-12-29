@@ -4,12 +4,11 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.AnimatorSet
 import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.content.Context
-import android.graphics.Rect
 import android.util.AttributeSet
 import android.view.View
-import android.view.animation.AnticipateInterpolator
-import android.view.animation.OvershootInterpolator
+import android.view.animation.AccelerateDecelerateInterpolator
 import androidx.constraintlayout.widget.ConstraintLayout
 import io.github.lumiagg.gestureevo.R
 import io.github.lumiagg.gestureevo.gesture.config.ActionConfig
@@ -100,6 +99,10 @@ open class ActionView : ConstraintLayout {
 
     var ringsFlatten: ArrayList<RingItem> = ArrayList()
     private var positionAnimator: AnimatorSet? = null
+    private var wheelAnimator: ValueAnimator? = null
+    private val fade = AccelerateDecelerateInterpolator()
+    protected var isHiding = false
+        private set
 
     open var workMode = WorkMode.ACTIVE
 
@@ -227,52 +230,36 @@ open class ActionView : ConstraintLayout {
         return sqrt((deltaX * deltaX + deltaY * deltaY).toDouble()).toFloat()
     }
 
-    private data class ViewBoundsCache(
-        val rect: Rect,
-        val modelItem: ModelItem
-    )
-
-    private var lastHitCache: ViewBoundsCache? = null
+    private var lastHitIndex = -1
 
     fun findChildViewUnder(x: Float, y: Float): ModelItem? {
         if (ringsFlatten.size < modelList.size) return null
-
-        // Check if cache hits
-        lastHitCache?.let { cache ->
-            if (cache.modelItem in modelList) {
-                if (cache.rect.contains(x.toInt(), y.toInt())) {
-                    return cache.modelItem
-                }
-            }
-            // Invalidate and clear cache on miss
-            lastHitCache = null
+        val px = x.toInt()
+        val py = y.toInt()
+        if (lastHitIndex in modelList.indices && containsPoint(lastHitIndex, px, py)) {
+            return modelList[lastHitIndex]
         }
-        val findChildViewUseRingItemPos = workMode == WorkMode.ACTIVE
-        val rect = Rect()
-        for ((i, item) in modelList.withIndex()) {
-            val view = item.view
-            val ringItem = ringsFlatten[i]
-            val viewX = if (findChildViewUseRingItemPos) ringItem.x else view.x
-            val viewY = if (findChildViewUseRingItemPos) ringItem.y else view.y
-            rect.apply {
-                left = viewX.toInt()
-                top = viewY.toInt()
-                right = left + view.width
-                bottom = top + view.height
-            }
-
-            if (rect.contains(x.toInt(), y.toInt())) {
-                // Cache hit result
-                lastHitCache = ViewBoundsCache(Rect(rect), item)
-                return item
+        for (index in modelList.indices) {
+            if (containsPoint(index, px, py)) {
+                lastHitIndex = index
+                return modelList[index]
             }
         }
-
+        lastHitIndex = -1
         return null
     }
 
+    private fun containsPoint(index: Int, x: Int, y: Int): Boolean {
+        val view = modelList[index].view
+        // Hit the final slot during a gesture, but the moving view while editing.
+        val slot = if (workMode.isActive) ringsFlatten[index] else null
+        val left = (slot?.x ?: view.x).toInt()
+        val top = (slot?.y ?: view.y).toInt()
+        return x >= left && x < left + view.width && y >= top && y < top + view.height
+    }
+
     fun clearViewBoundsCache() {
-        lastHitCache = null
+        lastHitIndex = -1
     }
 
     protected fun findNearestInsertionIndex(
@@ -312,128 +299,101 @@ open class ActionView : ConstraintLayout {
         itemCount, config.rectangleColumns, config.itemDiameter, config.itemWarpOffset,
         state.centerX.toFloat(), state.centerY.toFloat(), width.toFloat(), height.toFloat(), state.mirror
     )
-    internal fun playShowAnim(showSpreadAnim: Boolean) {
-        val alphaAnimator = ObjectAnimator.ofFloat(this, ALPHA, alpha, 1f)
-        alphaAnimator.duration = 250
-        alphaAnimator.start()
-        if (showSpreadAnim) {
-            playSpreadAnim()
+
+    /** Stop a previous close before waiting for the new layout. */
+    protected fun prepareWheelShow(): FloatArray? {
+        val interrupted = wheelAnimator != null && alpha > 0f && modelList.firstOrNull()?.view?.isLaidOut == true
+        cancelWheelAnimation()
+        if (!interrupted) {
+            alpha = 0f
+            return null
         }
+        return currentPositions()
     }
 
-    internal fun playHideAnim(useShrinkAnim: Boolean = true) {
-        if (useShrinkAnim) {
-            playShrinkAnim()
+    private fun currentPositions(): FloatArray {
+        val positions = FloatArray(modelList.size * 2)
+        for (index in modelList.indices) {
+            val view = modelList[index].view
+            positions[index * 2] = view.x
+            positions[index * 2 + 1] = view.y
         }
-        val alphaAnimator = ObjectAnimator.ofFloat(this, ALPHA, alpha, 0.0f)
-        alphaAnimator.duration = 250
-        if (!useShrinkAnim) {
-            alphaAnimator.addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    onHideAnimationCompleted()
-                }
-            })
-        }
-        alphaAnimator.start()
+        return positions
     }
 
-    internal fun playSpreadAnim() {
-        if (ringsFlatten.size < modelList.size) return
-        visibility = INVISIBLE
-
-        // Initialize all view positions to center point
-        modelList.forEachIndexed { index, modelItem ->
-            modelItem.view.translationX = state.centerX.toFloat() - config.itemDiameter / 2
-            modelItem.view.translationY = state.centerY.toFloat() - config.itemDiameter / 2
-        }
+    protected fun playShowAnim(enabled: Boolean, interrupted: FloatArray?) {
         visibility = VISIBLE
-
-        // Create master AnimatorSet to coordinate animations
-        val mainAnimatorSet = AnimatorSet()
-        val allAnimators = ArrayList<Animator>()
-
-        modelList.forEachIndexed { index, modelItem ->
-            val ringItem = ringsFlatten[index]
-
-            // Position animation
-            val animatorX = ObjectAnimator.ofFloat(
-                modelItem.view,
-                "x",
-                modelItem.view.x,
-                ringItem.x
-            )
-            val animatorY = ObjectAnimator.ofFloat(
-                modelItem.view,
-                "y",
-                modelItem.view.y,
-                ringItem.y
-            )
-
-            // Create dedicated AnimatorSet for each item
-            val itemAnimatorSet = AnimatorSet()
-            itemAnimatorSet.playTogether(
-                animatorX,
-                animatorY,
-            )
-
-            // Add staggered delay for staggered animation effect
-            itemAnimatorSet.startDelay = (index * 15).toLong().coerceAtMost(100)
-
-            allAnimators.add(itemAnimatorSet)
+        if (!enabled) {
+            alpha = 1f
+            return
         }
-
-        mainAnimatorSet.playTogether(allAnimators)
-        mainAnimatorSet.duration = 250
-        mainAnimatorSet.interpolator = OvershootInterpolator(1.3f)
-        mainAnimatorSet.start()
+        animateWheel(opening = true, positions = interrupted)
     }
 
-    internal fun playShrinkAnim() {
-        if (ringsFlatten.size < modelList.size) return
-        // Create master AnimatorSet to coordinate animations
-        val mainAnimatorSet = AnimatorSet()
-        val allAnimators = ArrayList<Animator>()
-
-        modelList.forEachIndexed { index, modelItem ->
-            // Position animation
-            val animatorX = ObjectAnimator.ofFloat(
-                modelItem.view,
-                "x",
-                modelItem.view.x,
-                state.centerX.toFloat() - config.itemDiameter / 2
-            )
-            val animatorY = ObjectAnimator.ofFloat(
-                modelItem.view,
-                "y",
-                modelItem.view.y,
-                state.centerY.toFloat() - config.itemDiameter / 2
-            )
-
-            // Create dedicated AnimatorSet for each item
-            val itemAnimatorSet = AnimatorSet()
-            itemAnimatorSet.playTogether(
-                animatorX,
-                animatorY,
-            )
-
-            // Staggered delay pattern for collapse - outside to inside
-            itemAnimatorSet.startDelay =
-                ((modelList.size - index) * 10).toLong().coerceAtMost(80)
-
-            allAnimators.add(itemAnimatorSet)
+    protected fun playHideAnim(enabled: Boolean) {
+        if (isHiding) return
+        cancelWheelAnimation()
+        if (!enabled || alpha == 0f) {
+            alpha = 0f
+            onHideAnimationCompleted()
+            return
         }
+        animateWheel(opening = false, positions = currentPositions())
+    }
 
-        mainAnimatorSet.playTogether(allAnimators)
-        mainAnimatorSet.duration = 200
-        mainAnimatorSet.interpolator = AnticipateInterpolator(1.3f)
-
-        mainAnimatorSet.addListener(object : AnimatorListenerAdapter() {
+    private fun animateWheel(opening: Boolean, positions: FloatArray?) {
+        val count = if (ringsFlatten.size >= modelList.size) modelList.size else 0
+        val views = Array(count) { modelList[it].view }
+        val motion = WheelMotion(opening, count)
+        val centerX = state.centerX - config.itemDiameter / 2
+        val centerY = state.centerY - config.itemDiameter / 2
+        val start = positions?.takeIf { it.size == count * 2 }
+        val sourceAlpha = alpha
+        val targetAlpha = if (opening) 1f else 0f
+        val end = if (opening) Array(count) { ringsFlatten[it] } else null
+        val animator = ValueAnimator.ofFloat(0f, 1f)
+        wheelAnimator = animator
+        isHiding = !opening
+        animator.duration = motion.durationMs
+        animator.interpolator = null
+        animator.addUpdateListener {
+            val elapsed = it.animatedFraction * motion.durationMs
+            val opacity = fade.getInterpolation((elapsed / WheelMotion.FADE_MS).coerceAtMost(1f))
+            alpha = sourceAlpha + (targetAlpha - sourceAlpha) * opacity
+            for (index in views.indices) {
+                val progress = motion.progress(index, elapsed)
+                val fromX = start?.get(index * 2) ?: centerX
+                val fromY = start?.get(index * 2 + 1) ?: centerY
+                val toX = end?.get(index)?.x ?: centerX
+                val toY = end?.get(index)?.y ?: centerY
+                val view = views[index]
+                view.x = fromX + (toX - fromX) * progress
+                view.y = fromY + (toY - fromY) * progress
+            }
+        }
+        animator.addListener(object : AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: Animator) {
-                onHideAnimationCompleted()
+                if (wheelAnimator !== animation) return
+                wheelAnimator = null
+                isHiding = false
+                if (!opening) onHideAnimationCompleted()
             }
         })
+        animator.start()
+    }
 
-        mainAnimatorSet.start()
+    protected fun cancelWheelAnimation() {
+        val previous = wheelAnimator
+        wheelAnimator = null
+        isHiding = false
+        previous?.cancel()
+    }
+
+    override fun onDetachedFromWindow() {
+        if (isHiding) visibility = GONE
+        cancelWheelAnimation()
+        cancelPositionAnimation()
+        super.onDetachedFromWindow()
     }
 
     protected open fun onHideAnimationCompleted() {
@@ -505,6 +465,9 @@ fun gestureActionIcon(context: Context, view: RoundImageTextView, item: GestureA
                 GestureActionType.SEARCH -> view.setImageWithBackplate(R.drawable.search_24px)
                 GestureActionType.POINTER -> view.setImageWithBackplate(R.drawable.baseline_control_point_24)
                 GestureActionType.SIDE_APP_INDEX -> view.setImageWithBackplate(R.drawable.ic_side_app_index_24)
+                GestureActionType.VOLUME_SLIDE -> view.setImageWithBackplate(R.drawable.ic_volume_slide_24)
+                GestureActionType.BRIGHTNESS_SLIDE -> view.setImageWithBackplate(R.drawable.ic_brightness_slide_24)
+                GestureActionType.COLOR_PICKER -> view.setImageWithBackplate(R.drawable.ic_color_picker_24)
                 GestureActionType.PIN_POOL -> view.setImageWithBackplate(R.drawable.pinboard_24px)
                 GestureActionType.TEMP_DND -> view.setImageWithBackplate(R.drawable.do_not_disturb_on_24px)
                 GestureActionType.PAUSE_GESTURE -> view.setImageWithBackplate(R.drawable.baseline_gesture_24)

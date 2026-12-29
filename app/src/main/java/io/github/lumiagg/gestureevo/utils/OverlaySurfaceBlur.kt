@@ -8,6 +8,7 @@ import android.view.View
 import androidx.annotation.RequiresApi
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 import java.lang.reflect.Method
+import java.util.WeakHashMap
 
 /**
  * OriginOS ignores blur-behind on an accessibility overlay unless an activity
@@ -23,7 +24,14 @@ internal object OverlaySurfaceBlur {
     private var exemptionsInstalled = false
     private var blocked = false
     private var readyLogged = false
-    private var transaction: SurfaceControl.Transaction? = null
+    private val transactions = WeakHashMap<View, SurfaceControl.Transaction>()
+    private val releaseOnDetach = object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(view: View) = Unit
+
+        override fun onViewDetachedFromWindow(view: View) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) release(view)
+        }
+    }
     private var setRadiusMethod: Method? = null
     private var getViewRootImplMethod: Method? = null
     private var getSurfaceControlMethod: Method? = null
@@ -33,10 +41,17 @@ internal object OverlaySurfaceBlur {
         if (blocked || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
         if (!view.isAttachedToWindow) return false
         installExemptions()
+        if (blocked) return false
         return try {
-            val surface = surfaceOf(view) ?: return false
-            if (!surface.isValid) return false
-            val tx = transaction ?: SurfaceControl.Transaction().also { transaction = it }
+            val surface = surfaceOf(view)
+            if (surface == null || !surface.isValid) {
+                release(view)
+                return false
+            }
+            val tx = transactions.getOrPut(view) {
+                view.addOnAttachStateChangeListener(releaseOnDetach)
+                SurfaceControl.Transaction()
+            }
             val setRadius = setRadiusMethod ?: tx.javaClass.getDeclaredMethod(
                 "setBackgroundBlurRadius",
                 SurfaceControl::class.java,
@@ -47,6 +62,7 @@ internal object OverlaySurfaceBlur {
             }
             setRadius.invoke(tx, surface, radius.coerceAtLeast(0))
             tx.apply()
+            if (radius <= 0) release(view)
             if (!readyLogged) {
                 readyLogged = true
                 Log.d(TAG, "overlay surface blur ready")
@@ -59,13 +75,21 @@ internal object OverlaySurfaceBlur {
             markBlocked(error)
             false
         } catch (error: RuntimeException) {
+            release(view)
             Log.d(TAG, "overlay surface blur apply failed: $error")
             false
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun release(view: View) {
+        view.removeOnAttachStateChangeListener(releaseOnDetach)
+        transactions.remove(view)?.close()
+    }
+
+    @RequiresApi(Build.VERSION_CODES.S)
     private fun installExemptions() {
-        if (exemptionsInstalled || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
+        if (exemptionsInstalled) return
         val granted = runCatching {
             HiddenApiBypass.addHiddenApiExemptions(
                 "Landroid/view/ViewRootImpl",
@@ -79,9 +103,10 @@ internal object OverlaySurfaceBlur {
         exemptionsInstalled = true
     }
 
+    @RequiresApi(Build.VERSION_CODES.S)
     private fun markBlocked(error: Exception) {
         blocked = true
-        transaction = null
+        transactions.keys.toList().forEach(::release)
         Log.w(TAG, "overlay surface blur is unavailable", error)
     }
 

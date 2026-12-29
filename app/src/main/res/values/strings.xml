@@ -646,6 +646,9 @@
     <string name="inspire_qr_decode_error">解码错误: %1$s</string>
     <string name="inspire_translation_app_not_set">未设置翻译应用</string>
     <string name="inspire_translation_app_not_found">未找到翻译应用</string>
+    <string name="inspire_translation_paste_text">原文已复制，请粘贴到翻译输入框</string>
+    <string name="inspire_translation_copy_failed">无法复制原文，请在翻译输入框中输入</string>
+    <string name="inspire_translation_submit_manually">原文已填入，请手动提交翻译</string>
     <string name="inspire_search_target_app_invalid">指定应用无法处理发送到文本</string>
     <string name="inspire_search_link_error">link处理错误</string>
     <string name="menu_search_app_info">应用信息</string>
@@ -1501,7 +1504,16 @@
     <string name="pointer_top_edge_panels_title">顶部松手打开系统面板</string>
     <string name="pointer_top_edge_panels_summary">将指针移到屏幕顶部再松手，左侧打开通知中心，右侧打开控制中心。</string>
     <string name="pointer_hover_menu_title">悬停显示操作菜单</string>
-    <string name="pointer_hover_menu_summary">悬停后上下滑动选择长按、双击、框选和链接目标。松手执行；停留在“框选”上进入框选模式。</string>
+    <string name="pointer_hover_menu_summary">悬停后上下滑动选择长按、双击、框选、取色（Android 11 及以上）或链接目标。松手执行，停留在“框选”上进入框选模式。</string>
+    <string name="slide_brightness_permission_title">允许调节屏幕亮度</string>
+    <string name="slide_brightness_permission_message">上下滑动会调节整个设备的屏幕亮度。请允许 GestureEVO 修改系统设置，并在显示设置中关闭自动亮度。手势不会自动切换亮度模式。</string>
+    <string name="slide_brightness_manual_title">切换到手动亮度</string>
+    <string name="slide_brightness_manual_message">请先在显示设置中关闭自动亮度，再使用滑动调节亮度。</string>
+    <string name="slide_brightness_settings">前往设置</string>
+    <string name="slide_brightness_select_only">仅选择动作</string>
+    <string name="slide_brightness_no_settings">无法打开设置，请手动检查修改系统设置权限和自动亮度。</string>
+    <string name="gesture_tool_internal_only">请在 GestureEVO 中配置手势来使用此动作</string>
+    <string name="color_picker_window_busy">轮盘尚未关闭，请重试取色</string>
     <string name="pointer_hover_menu_overrides_drag">已由操作菜单接管悬停；可通过菜单中的“框选”进入框选模式。</string>
     <string name="pointer_hover_long_press">长按</string>
     <string name="pointer_hover_double_tap">双击</string>

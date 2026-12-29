@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.squareup.moshi.JsonClass
@@ -168,66 +169,35 @@ suspend fun DataStore<Preferences>.exportToFile(file: File, format: Boolean = fa
     file.writeText(json)
 }
 
-// Restores preferences data from a JSON file using Moshi.
-suspend fun DataStore<Preferences>.restoreFromFile(file: File, transformString: (String) -> String = { it }) {
-    if (!file.exists()) return
-
-    val json = file.readText()
-    val backup = MoshiUtils.toModel<PreferencesBackup>(json) ?: return
-
-    edit { preferences ->
-        preferences.clear()
-
-        backup.entries.forEach { entry ->
-            when (entry.type) {
-                "Boolean" -> preferences[booleanPreferencesKey(entry.key)] = entry.value.toBoolean()
-                "Integer" -> preferences[intPreferencesKey(entry.key)] = entry.value.toInt()
-                "Long" -> preferences[longPreferencesKey(entry.key)] = entry.value.toLong()
-                "Float" -> preferences[floatPreferencesKey(entry.key)] = entry.value.toFloat()
-                "Double" -> preferences[doublePreferencesKey(entry.key)] = entry.value.toDouble()
-                "String" -> preferences[stringPreferencesKey(entry.key)] = transformString(entry.value)
-            }
+internal fun readBackupPreferences(file: File, filesDirectory: String): Preferences {
+    val backup = requireNotNull(MoshiUtils.toModel<PreferencesBackup>(file.readText())) {
+        "Invalid settings backup"
+    }
+    val preferences = mutablePreferencesOf()
+    val keys = HashSet<String>()
+    for ((key, type, value) in backup.entries) {
+        require(keys.add(key)) { "Duplicate setting in backup" }
+        when (type) {
+            "Boolean" -> preferences[booleanPreferencesKey(key)] = value.toBooleanStrict()
+            "Integer" -> preferences[intPreferencesKey(key)] = value.toInt()
+            "Long" -> preferences[longPreferencesKey(key)] = value.toLong()
+            "Float" -> preferences[floatPreferencesKey(key)] = value.toFloat().also { require(it.isFinite()) }
+            "Double" -> preferences[doublePreferencesKey(key)] = value.toDouble().also { require(it.isFinite()) }
+            "String" -> preferences[stringPreferencesKey(key)] = rebaseBackupFilePaths(value, filesDirectory)
+            else -> throw IllegalArgumentException("Unsupported preference type in backup")
         }
     }
+    return preferences.toPreferences()
 }
 
-// Exports all application DataStore instances to the specified backup directory.
+internal fun Context.backupStores(): Map<String, DataStore<Preferences>> = linkedMapOf(
+    "settings.json" to settingsStore,
+    "action.json" to actionStore,
+    "gesture.json" to gestureStore,
+    "search.json" to searchStore
+)
+
 suspend fun Context.exportAllDataStores(backupDir: File, format: Boolean = false) {
     backupDir.mkdirs()
-    settingsStore.exportToFile(File(backupDir, "settings.json"), format)
-    actionStore.exportToFile(File(backupDir, "action.json"), format)
-    gestureStore.exportToFile(File(backupDir, "gesture.json"), format)
-    searchStore.exportToFile(File(backupDir, "search.json"), format)
-}
-
-// Restores all application DataStore instances from the specified backup directory.
-suspend fun Context.restoreAllDataStores(backupDir: File) {
-    val rebase: (String) -> String = { rebaseBackupFilePaths(it, filesDir.absolutePath) }
-    settingsStore.restoreFromFile(File(backupDir, "settings.json"), rebase)
-    actionStore.restoreFromFile(File(backupDir, "action.json"), rebase)
-    gestureStore.restoreFromFile(File(backupDir, "gesture.json"), rebase)
-    searchStore.restoreFromFile(File(backupDir, "search.json"), rebase)
-}
-
-// Safely exports all DataStore instances with exception handling.
-suspend fun Context.exportAllDataStoresSafely(
-    backupDir: File,
-    format: Boolean = false
-): Result<Unit> {
-    return try {
-        exportAllDataStores(backupDir, format)
-        Result.success(Unit)
-    } catch (e: Exception) {
-        Result.failure(e)
-    }
-}
-
-// Safely restores all DataStore instances with exception handling.
-suspend fun Context.restoreAllDataStoresSafely(backupDir: File): Result<Unit> {
-    return try {
-        restoreAllDataStores(backupDir)
-        Result.success(Unit)
-    } catch (e: Exception) {
-        Result.failure(e)
-    }
+    for ((name, store) in backupStores()) store.exportToFile(File(backupDir, name), format)
 }

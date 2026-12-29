@@ -25,6 +25,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.drake.brv.utils.bindingAdapter
 import com.drake.brv.utils.models
 import com.drake.brv.utils.setup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -42,6 +44,7 @@ import io.github.lumiagg.gestureevo.gesture.ui.RoundImageTextView
 import io.github.lumiagg.gestureevo.inspire.InspireHelperUtils
 import io.github.lumiagg.gestureevo.search.config.SearchResult
 import io.github.lumiagg.gestureevo.settings.SearchEngineSettingsActivity.Companion.KEY_BOTTOM_INPUT_LAYOUT
+import io.github.lumiagg.gestureevo.settings.SearchEngineSettingsActivity.Companion.KEY_LONG_PRESS_APP_FREEZE
 import io.github.lumiagg.gestureevo.settings.SearchEngineSettingsActivity.Companion.KEY_RESULT_DOUBLE_COLUMN
 import io.github.lumiagg.gestureevo.settings.SearchEngineSettingsActivity.Companion.KEY_SEARCH_CONTACT
 import io.github.lumiagg.gestureevo.settings.SearchEngineSettingsActivity.Companion.KEY_SEARCH_DYNAMIC_SHORTCUTS
@@ -55,7 +58,7 @@ import io.github.lumiagg.gestureevo.utils.ClipboardUtils
 import io.github.lumiagg.gestureevo.utils.PhoneDetector
 import io.github.lumiagg.gestureevo.utils.PhoneDetector.PhoneMatch
 import io.github.lumiagg.gestureevo.utils.PinyinUtils
-import io.github.lumiagg.gestureevo.utils.TextUtil
+import io.github.lumiagg.gestureevo.utils.SettingsSnapshotCache
 import io.github.lumiagg.gestureevo.utils.ToastHelper
 import io.github.lumiagg.gestureevo.utils.UrlDetector
 import io.github.lumiagg.gestureevo.utils.icon.IconHelper
@@ -63,8 +66,12 @@ import io.github.lumiagg.gestureevo.utils.icon.setAppIcon
 import io.github.lumiagg.gestureevo.utils.readKey
 import io.github.lumiagg.gestureevo.utils.settingsStore
 import io.github.lumiagg.gestureevo.utils.dp2px
+import io.github.lumiagg.gestureevo.utils.fitPreviewSampleSize
 import io.github.lumiagg.gestureevo.utils.uriBuilder
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
@@ -77,6 +84,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.WeakHashMap
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.ln1p
 
@@ -91,7 +99,9 @@ class SearchResultManager(
     private val imageJobs = WeakHashMap<View, Job>()
     private var dynamicShortcutSearch = DynamicShortcutSearch(activity)
 
+    private var contactSearchRequested = false
     private var contactSearchEnabled = false
+    private var contactObserver: Job? = null
     private var settingsShortcutsSearchEnabled = false
     private var dynamicShortcutSearchEnabled = true
     private var searchHistoryEnabled = true
@@ -99,6 +109,7 @@ class SearchResultManager(
     private var resultDoubleColumnEnabled = false
     private var resultGridLayout: SearchResultGridLayout? = null
     private var resultMenu: SearchResultMenu? = null
+    private var resultMenuJob: Job? = null
     private var showClipboardContentEnabled = true
     private val lifecycleScope: LifecycleCoroutineScope
         get() = activity.lifecycleScope
@@ -111,46 +122,45 @@ class SearchResultManager(
     private var displayedPinOrder: Map<String, Int> = emptyMap()
     private var hiddenResultKeys: Set<String> = emptySet()
 
-    @Volatile
-    private var isInitialized = false
-    private var initializationJob: Job? = null
+    // A cancelled initialization job can finish before its sibling search is cancelled.
+    private val resultsReady = CompletableDeferred<Unit>()
     private var searchTask: SearchTask? = null
     private var lastResults: List<SearchResult> = emptyList()
     private var lastResultsQuery: String = ""
     private var lastRenderedResults: List<SearchResult>? = null
+    private var frozenApps = emptySet<String>()
     private var panelHeightAnimator: ValueAnimator? = null
     private var isTransitioning = false
     private var pendingResults: List<SearchResult>? = null
-    private var revealingKeys: Set<String> = emptySet()
+    private var revealFrom = Int.MAX_VALUE
     private var revealProgress = 1f
     private var lastAvailablePanelHeight = -1
+    private val freezeAppearanceAttachListener = object : RecyclerView.OnChildAttachStateChangeListener {
+        override fun onChildViewAttachedToWindow(view: View) {
+            displayedAppResult(view)?.let { bindAppFreezeAppearance(view, it) }
+        }
+
+        override fun onChildViewDetachedFromWindow(view: View) = Unit
+    }
     private val availableSpaceLayoutListener =
         View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             onAvailableSpaceChanged()
         }
     private val panelHeightInterpolator = FastOutSlowInInterpolator()
     private val panelCollapseInterpolator = FastOutLinearInInterpolator()
-    private val gestureActionSearchCache = mutableMapOf<String, List<String>>()
+    private val gestureActionSearchCache = ConcurrentHashMap<String, List<String>>()
     private val appSearchNormalizeRegex = Regex("[\\s\\n\\r\\t_\\-./\\\\]+")
 
     private data class SearchTask(
         val query: String,
-        val job: Job? = null
+        val job: Job,
+        val firstResultReady: Deferred<Unit>
     )
 
     data class QueryAnalysis(
         val text: String,
         val urls: List<String>,
         val phoneMatches: List<PhoneMatch>
-    )
-
-    private data class GestureActionSearchIndex(
-        val tokens: List<String>
-    )
-
-    private data class LoadedResults(
-        val results: List<SearchResult>,
-        val pinOrder: Map<String, Int>
     )
 
     companion object {
@@ -165,9 +175,9 @@ class SearchResultManager(
     ) {
         bindAvailableSpaceListener()
         onAvailableSpaceChanged()
-        initializationJob = lifecycleScope.launch(uiDispatcher) {
+        lifecycleScope.launch(uiDispatcher) {
             initMutex.withLock {
-                if (isInitialized) return@launch
+                if (resultsReady.isCompleted) return@launch
 
                 initConfigData(preferences ?: activity.settingsStore.data.first())
                 hiddenResultKeys = withContext(ioDispatcher) {
@@ -176,29 +186,50 @@ class SearchResultManager(
                 firstFrame?.await()
                 inputWindowReady?.await()
                 initResultRecycler()
+                binding.resultRecycler.addOnChildAttachStateChangeListener(freezeAppearanceAttachListener)
                 activity.lifecycle.addObserver(object : DefaultLifecycleObserver {
+                    override fun onStart(owner: LifecycleOwner) {
+                        observeContactsIfEnabled()
+                        // The previous visit's Enter action may reference a deleted contact.
+                        if (resultsReady.isCompleted && contactSearchEnabled) {
+                            val text = binding.searchInput.text?.toString().orEmpty()
+                            if (text.isNotBlank()) updateSearchResults(text)
+                        }
+                    }
+
+                    override fun onResume(owner: LifecycleOwner) {
+                        refreshContactAccess()
+                    }
+
                     override fun onStop(owner: LifecycleOwner) {
+                        contactObserver?.cancel()
+                        contactObserver = null
+                        resultMenuJob?.cancel()
                         resultMenu?.dismiss()
                         dynamicShortcutSearch = DynamicShortcutSearch(activity)
                     }
 
                     override fun onDestroy(owner: LifecycleOwner) {
                         panelHeightAnimator?.cancel()
+                        binding.resultRecycler.removeOnChildAttachStateChangeListener(freezeAppearanceAttachListener)
                         binding.searchContainer.removeOnLayoutChangeListener(availableSpaceLayoutListener)
                         binding.topSearchCard.removeOnLayoutChangeListener(availableSpaceLayoutListener)
                         binding.bottomEngineCard.removeOnLayoutChangeListener(availableSpaceLayoutListener)
+                        binding.searchBottomBar.removeOnLayoutChangeListener(availableSpaceLayoutListener)
                     }
                 })
 
-                isInitialized = true
+                resultsReady.complete(Unit)
                 observeHiddenResults()
-                observeDynamicShortcutSearchSetting()
+                observeSearchSettings()
             }
         }
     }
 
     private fun initConfigData(preferences: Preferences) {
-        contactSearchEnabled = preferences.readKey(KEY_SEARCH_CONTACT, false)
+        contactSearchRequested = preferences.readKey(KEY_SEARCH_CONTACT, false)
+        contactSearchEnabled = contactSearchRequested
+        refreshContactAccess()
         settingsShortcutsSearchEnabled =
             preferences.readKey(KEY_SEARCH_SETTINGS_SHORTCUTS, false)
         dynamicShortcutSearchEnabled = preferences.readKey(KEY_SEARCH_DYNAMIC_SHORTCUTS, true)
@@ -222,10 +253,12 @@ class SearchResultManager(
         }
     }
 
-    private fun observeDynamicShortcutSearchSetting() {
+    private fun observeSearchSettings() {
         lifecycleScope.launch(uiDispatcher) {
             activity.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 activity.settingsStore.data.collect { preferences ->
+                    contactSearchRequested = preferences.readKey(KEY_SEARCH_CONTACT, false)
+                    refreshContactAccess()
                     val enabled = preferences.readKey(KEY_SEARCH_DYNAMIC_SHORTCUTS, true)
                     if (enabled != dynamicShortcutSearchEnabled) {
                         dynamicShortcutSearchEnabled = enabled
@@ -234,6 +267,43 @@ class SearchResultManager(
                 }
             }
         }
+    }
+
+    private fun observeContactsIfEnabled() {
+        if (!contactSearchEnabled || contactObserver?.isActive == true ||
+            !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        ) return
+        contactObserver = lifecycleScope.launch(uiDispatcher, start = CoroutineStart.UNDISPATCHED) {
+            ContactSearchHelper.observeContacts(activity.applicationContext).collect {
+                val text = binding.searchInput.text?.toString().orEmpty()
+                if (text.isNotBlank()) updateSearchResults(text)
+            }
+        }
+    }
+
+    internal fun refreshContactAccess() {
+        val enabled = contactSearchRequested && ContactSearchHelper.hasContactPermission(activity)
+        if (enabled == contactSearchEnabled) return
+        contactSearchEnabled = enabled
+        if (enabled) {
+            observeContactsIfEnabled()
+            val query = binding.searchInput.text?.toString().orEmpty()
+            if (query.isNotBlank()) updateSearchResults(query)
+            return
+        }
+        contactObserver?.cancel()
+        contactObserver = null
+        lifecycleScope.launch { ContactSearchHelper.clearUnavailableContacts(activity.applicationContext) }
+        if (lastResults.any { it is SearchResult.ContactResult } ||
+            lastRenderedResults.orEmpty().any { it is SearchResult.ContactResult }) {
+            lastResults = lastResults.filterNot { it is SearchResult.ContactResult }
+            transitionResults(lastResults, skipFadeOut = true)
+        }
+    }
+
+    private fun canUseContact(): Boolean {
+        if (contactSearchEnabled) refreshContactAccess()
+        return contactSearchEnabled
     }
 
     suspend fun initResultRecycler() {
@@ -259,6 +329,7 @@ class SearchResultManager(
         applyPanelHeight(binding.resultPanel, 0)
         binding.resultRecycler.itemAnimator = null
         binding.resultRecycler.setItemViewCacheSize(RESULT_VIEW_CACHE_SIZE)
+        binding.resultRecycler.addRecyclerListener { holder -> imageJobs.remove(holder.itemView)?.cancel() }
         binding.resultRecycler.setup {
             val resultItemLayout = if (resultDoubleColumnEnabled) {
                 R.layout.search_result_grid_item
@@ -280,7 +351,7 @@ class SearchResultManager(
             onBind {
                 imageJobs.remove(itemView)?.cancel()
                 val model = getModel<SearchResult>()
-                itemView.alpha = if (searchResultKey(model) in revealingKeys) revealProgress else 1f
+                itemView.alpha = if (bindingAdapterPosition >= revealFrom) revealProgress else 1f
                 when (model) {
                     is SearchResult.AppResult -> bindAppResult(itemView, model)
                     is SearchResult.ContactResult -> bindContactResult(itemView, model)
@@ -294,6 +365,7 @@ class SearchResultManager(
                     is SearchResult.GestureActionResult -> bindGestureActionResult(itemView, model)
                     is SearchResult.AppSettingsResult -> bindAppSettingsResult(itemView)
                 }
+                bindAppFreezeAppearance(itemView, model as? SearchResult.AppResult)
                 val functionIcon = itemView.findViewById<RoundImageTextView?>(R.id.function_icon)
                 val hasMenu = when (model) {
                     is SearchResult.ClearHistoryAction, is SearchResult.PasteImageResult -> false
@@ -314,7 +386,7 @@ class SearchResultManager(
                 when (val result = getModel<SearchResult>()) {
                     is SearchResult.AppResult -> openApp(result.app, false)
                     is SearchResult.ShortcutResult -> openShortcut(result, false)
-                    is SearchResult.ContactResult -> callContact(activity, result.contact)
+                    is SearchResult.ContactResult -> if (canUseContact()) callContact(activity, result.contact)
                     is SearchResult.HistoryResult -> clickText(result.text)
                     is SearchResult.ClearHistoryAction -> confirmClearAllHistory()
                     is SearchResult.UrlResult -> openUrl(result.url)
@@ -328,17 +400,20 @@ class SearchResultManager(
 
             onLongClick(R.id.result_container) {
                 when (val result = getModel<SearchResult>()) {
-                    is SearchResult.AppResult -> openApp(result.app, true)
+                    is SearchResult.AppResult -> longPressApp(result.app)
                     is SearchResult.ShortcutResult -> openShortcut(result, true)
                     is SearchResult.HistoryResult -> removeHistory(result.text)
-                    is SearchResult.ContactResult -> copyContactNumber(activity, result.contact)
+                    is SearchResult.ContactResult -> if (canUseContact()) copyContactNumber(activity, result.contact)
 
                     else -> {}
                 }
             }
 
             onClick(R.id.function_icon) {
-                showResultOptions(getModel<SearchResult>(), itemView)
+                val result = getModel<SearchResult>()
+                val row = itemView
+                resultMenuJob?.cancel()
+                resultMenuJob = lifecycleScope.launch(uiDispatcher) { showResultOptions(result, row) }
             }
 
         }
@@ -353,6 +428,33 @@ class SearchResultManager(
         loadResultImage(itemView, { IconHelper.getIcon(activity, model.app.pkgName) }) { icon ->
             itemBinding.icon.setAppIcon(icon)
         }
+    }
+
+    internal fun setFrozenApps(packages: Set<String>) {
+        if (packages == frozenApps) return
+        val previous = frozenApps
+        frozenApps = packages
+        val recycler = binding.resultRecycler
+        for (index in 0 until recycler.childCount) {
+            val row = recycler.getChildAt(index)
+            val result = displayedAppResult(row) ?: continue
+            val pkg = result.app.pkgName
+            if ((pkg in previous) != (pkg in packages)) bindAppFreezeAppearance(row, result)
+        }
+    }
+
+    private fun displayedAppResult(row: View): SearchResult.AppResult? =
+        lastRenderedResults?.getOrNull(binding.resultRecycler.getChildAdapterPosition(row)) as? SearchResult.AppResult
+
+    private fun bindAppFreezeAppearance(itemView: View, result: SearchResult.AppResult?) {
+        val frozen = result != null && result.app.pkgName in frozenApps
+        itemView.findViewById<RoundImageTextView>(R.id.icon)?.setSearchAppIconFrozen(frozen)
+        itemView.findViewById<TextView>(R.id.result_text)?.contentDescription =
+            if (frozen) {
+                activity.getString(R.string.search_app_frozen_description, result.app.name)
+            } else {
+                null
+            }
     }
 
     private fun bindShortcutResult(itemView: View, model: SearchResult.ShortcutResult) {
@@ -449,17 +551,7 @@ class SearchResultManager(
             }
             if (options.outWidth <= 0 || options.outHeight <= 0) return null
 
-            var inSampleSize = 1
-            val height: Int = options.outHeight
-            val width: Int = options.outWidth
-            if (height > reqHeight || width > reqWidth) {
-                val halfHeight: Int = height / 2
-                val halfWidth: Int = width / 2
-                while (halfHeight / inSampleSize >= reqHeight && halfWidth / inSampleSize >= reqWidth) {
-                    inSampleSize *= 2
-                }
-            }
-            options.inSampleSize = inSampleSize
+            options.inSampleSize = fitPreviewSampleSize(options.outWidth, options.outHeight, reqWidth, reqHeight)
             options.inJustDecodeBounds = false
 
             openUriInputStream(uri)?.use {
@@ -533,45 +625,43 @@ class SearchResultManager(
     }
 
     suspend fun awaitCurrentSearch() {
-        initializationJob?.join()
+        resultsReady.await()
         // The IME may notify TextWatcher again after its newline is filtered out.
         // If that replaced the task while we waited, wait for the replacement too.
         while (true) {
             val task = searchTask
-            task?.job?.join()
+            task?.firstResultReady?.await()
             if (task === searchTask) return
         }
     }
 
     fun updateSearchResults(analysis: QueryAnalysis) {
-        // Cancel previous search task
+        resultMenuJob?.cancel()
         searchTask?.job?.cancel()
-
-        val newJob = lifecycleScope.launch(uiDispatcher) {
-            // Check initialization state
-            if (!isInitialized) {
-                // Await initialization completion
-                initializationJob?.join()
+        val ready = CompletableDeferred<Unit>()
+        val query = analysis.text
+        val job = lifecycleScope.launch(uiDispatcher, start = CoroutineStart.LAZY) {
+            resultsReady.await()
+            val pinQuery = normalizePinQuery(query)
+            loadSearchResults(analysis, pinQuery) { results, pinOrder ->
+                ensureActive()
+                lastResults = results
+                lastResultsQuery = pinQuery
+                displayedPinOrder = pinOrder
+                if ((pendingResults ?: lastRenderedResults) != results) transitionResults(results)
+                ready.complete(Unit)
             }
-
-            val query = analysis.text
-            val (results, pinOrder) = loadSearchResults(analysis, query)
-            lastResults = results
-            lastResultsQuery = normalizePinQuery(query)
-            displayedPinOrder = pinOrder
-
-            if ((pendingResults ?: lastRenderedResults) == results) return@launch
-            transitionResults(results)
         }
-
-        // Save current search task
-        searchTask = SearchTask(analysis.text, newJob)
+        searchTask = SearchTask(query, job, ready)
+        job.invokeOnCompletion { ready.complete(Unit) }
+        job.start()
     }
 
     private fun bindAvailableSpaceListener() {
         binding.searchContainer.addOnLayoutChangeListener(availableSpaceLayoutListener)
         binding.topSearchCard.addOnLayoutChangeListener(availableSpaceLayoutListener)
         binding.bottomEngineCard.addOnLayoutChangeListener(availableSpaceLayoutListener)
+        binding.searchBottomBar.addOnLayoutChangeListener(availableSpaceLayoutListener)
     }
 
     internal fun onAvailableSpaceChanged() {
@@ -596,22 +686,32 @@ class SearchResultManager(
         applyPanelHeight(binding.resultPanel, resultPanelHeight(results.size))
     }
 
-    private fun applyResults(results: List<SearchResult>) {
-        resultMenu?.dismiss()
-        resultGridLayout?.updateResults(results)
-        // Commit on the UI thread at the timeline's swap point. An asynchronous diff
-        // could otherwise replace the contents after they have already faded in.
-        binding.resultRecycler.models = results
+    private fun applyResults(results: List<SearchResult>, appendOnly: Boolean) {
+        val previousSize = lastRenderedResults?.size ?: 0
+        val grid = resultGridLayout
+        val lastSpan = if (appendOnly) grid?.spanSizeLookup?.getSpanSize(previousSize - 1) else null
+        grid?.updateResults(results)
+        if (appendOnly) {
+            val adapter = binding.resultRecycler.bindingAdapter
+            adapter.mutable.addAll(results.subList(previousSize, results.size))
+            adapter.notifyItemRangeInserted(previousSize, results.size - previousSize)
+            // The last full-width cell can become half a row when it gains a neighbour.
+            if (grid != null && lastSpan != grid.spanSizeLookup.getSpanSize(previousSize - 1)) {
+                adapter.notifyItemChanged(previousSize - 1)
+            }
+        } else {
+            resultMenu?.dismiss()
+            binding.resultRecycler.models = ArrayList(results)
+        }
         lastRenderedResults = results
+        activity.appFreezeController.trackResults(results)
     }
 
     private fun updateRevealingItems() {
         val recycler = binding.resultRecycler
-        val results = lastRenderedResults.orEmpty()
         for (index in 0 until recycler.childCount) {
             val child = recycler.getChildAt(index)
-            val model = results.getOrNull(recycler.getChildAdapterPosition(child))
-            child.alpha = if (model != null && searchResultKey(model) in revealingKeys) revealProgress else 1f
+            child.alpha = if (recycler.getChildAdapterPosition(child) >= revealFrom) revealProgress else 1f
         }
     }
 
@@ -621,12 +721,22 @@ class SearchResultManager(
     private fun maxResultPanelHeight(): Int {
         val contentHeight = maxFlexibleContentHeight() ?: return Int.MAX_VALUE
         val engineCard = binding.bottomEngineCard
-        val engineSpace = if (engineCard.isVisible) {
-            engineCard.measuredHeight + engineCardMargin()
-        } else {
-            0
+        val engineSpace = when {
+            binding.searchBottomBar.isVisible -> bottomBarSpace(contentHeight)
+            engineCard.isVisible -> engineCard.measuredHeight + engineCardMargin()
+            else -> 0
         }
         return (contentHeight - engineSpace).coerceAtLeast(0)
+    }
+
+    private fun bottomBarSpace(contentHeight: Int): Int {
+        val card = binding.bottomEngineCard
+        val bar = binding.searchBottomBar
+        val overhead = engineCardMargin() + card.paddingTop + card.paddingBottom
+        val resultRowHeight = activity.resources.getDimensionPixelSize(R.dimen.search_result_row_min_height)
+        val limit = bottomBarHeightLimit(contentHeight - overhead, resultRowHeight, lastResults.isNotEmpty())
+        bar.heightLimit = limit
+        return overhead + minOf(bar.preferredHeight, limit)
     }
 
     private fun engineCardMargin(): Int {
@@ -667,11 +777,10 @@ class SearchResultManager(
         }
     }
 
-    private fun transitionResults(results: List<SearchResult>) {
+    private fun transitionResults(results: List<SearchResult>, skipFadeOut: Boolean = false) {
         val panel = binding.resultPanel
         val recycler = binding.resultRecycler
         val previous = lastRenderedResults.orEmpty()
-        val wasAnimating = panelHeightAnimator != null
         panelHeightAnimator?.cancel()
         isTransitioning = true
         pendingResults = results
@@ -683,9 +792,9 @@ class SearchResultManager(
         applyPanelHeight(panel, fromHeight)
 
         // Only append without fading existing rows when their order/content is unchanged.
-        val appendOnly = !wasAnimating && results.size > previous.size &&
-            results.take(previous.size) == previous
-        val fadeOld = results.isEmpty() && previous.isNotEmpty() && fromHeight > 0 && fromAlpha > 0f
+        val appendOnly = previous.isNotEmpty() && results.size > previous.size &&
+            results.subList(0, previous.size) == previous
+        val fadeOld = !skipFadeOut && results.isEmpty() && previous.isNotEmpty() && fromHeight > 0 && fromAlpha > 0f
         val fadeOutMillis = if (fadeOld) 70L else 0L
         var swapped = false
         var targetHeight = fromHeight
@@ -693,11 +802,9 @@ class SearchResultManager(
         fun swapResults() {
             if (swapped) return
             swapped = true
-            revealingKeys = if (appendOnly) {
-                results.drop(previous.size).map(::searchResultKey).toSet()
-            } else emptySet()
+            revealFrom = if (appendOnly) previous.size else Int.MAX_VALUE
             revealProgress = if (appendOnly) 0f else 1f
-            applyResults(results)
+            applyResults(results, appendOnly)
             targetHeight = if (results.isEmpty()) 0 else resultPanelHeight(results.size)
             recycler.alpha = if (appendOnly) 1f else if (results.isEmpty()) 0f else 1f
             updateRevealingItems()
@@ -748,7 +855,7 @@ class SearchResultManager(
                     swapResults()
                     panelHeightAnimator = null
                     pendingResults = null
-                    revealingKeys = emptySet()
+                    revealFrom = Int.MAX_VALUE
                     revealProgress = 1f
                     recycler.alpha = 1f
                     updateRevealingItems()
@@ -761,41 +868,45 @@ class SearchResultManager(
         panelHeightAnimator?.start()
     }
 
-    private fun searchResultKey(result: SearchResult): String = when (result) {
-        is SearchResult.AppResult -> "app:${result.app.pkgName}:${result.app.userId}"
-        is SearchResult.ShortcutResult -> if (result.settingsRowId != null) {
-            "shortcut:${result.settingsRowId}:${result.title}:${result.uri}"
-        } else {
-            "shortcut:${result.uri}"
-        }
-        is SearchResult.ContactResult -> "contact:${result.contact.phoneNumber}:${result.contact.name}"
-        is SearchResult.HistoryResult -> "history:${result.text}"
-        is SearchResult.UrlResult -> "url:${result.url}"
-        is SearchResult.PhoneResult -> "phone:${result.phone}"
-        is SearchResult.PasteResult -> "paste:${result.text}"
-        is SearchResult.PasteImageResult -> "paste_image:${result.uri}"
-        is SearchResult.GestureActionResult -> "gesture:${result.actionType.name}"
-        is SearchResult.ClearHistoryAction -> "clear-history"
-        is SearchResult.AppSettingsResult -> "app-settings"
-    }
-
     private suspend fun loadSearchResults(
         analysis: QueryAnalysis,
-        query: String
-    ): LoadedResults = coroutineScope {
-        val actionDeferred = async {
-            if (analysis.text.isEmpty()) {
-                loadClipboardResults()
-            } else {
-                withContext(computeDispatcher) { buildActionResults(analysis) }
-            }
+        pinQuery: String,
+        publish: (List<SearchResult>, Map<String, Int>) -> Unit
+    ) = coroutineScope {
+        val query = analysis.text
+        val trimmed = query.trim()
+        val lookup = normalizeQuickSearchQuery(trimmed)
+        val pins = async { loadResultPinOrder(pinQuery) }
+        val actions = async {
+            if (query.isEmpty()) loadClipboardResults()
+            else withContext(computeDispatcher) { buildActionResults(analysis) }
         }
-        val contentDeferred = async { loadContentResults(query) }
-        val pinQuery = normalizePinQuery(query)
-        val pinsDeferred = async { loadResultPinOrder(pinQuery) }
-        val results = actionDeferred.await() + contentDeferred.await()
-        val pinOrder = pinsDeferred.await()
-        LoadedResults(applyResultPins(filterHiddenResults(results, hiddenResultKeys), pinOrder), pinOrder)
+        val groups = if (lookup.isEmpty()) {
+            listOf(async {
+                val history = when {
+                    query.isEmpty() -> emptyList()
+                    trimmed.isEmpty() && query.contains(' ') -> withContext(ioDispatcher) {
+                        SearchHistoryManager.getAll().map { SearchResult.HistoryResult(it) }.withClearHistoryAction()
+                    }
+                    else -> filterHistory(trimmed)
+                }
+                actions.await() + history
+            })
+        } else {
+            val apps = async { filterApps(lookup) }
+            listOf(
+                async { actions.await() + apps.await() },
+                async { filterShortcuts(lookup) },
+                async { filterContacts(lookup) },
+                async { filterHistory(trimmed) }
+            )
+        }
+        val order = pins.await()
+        deliverSearchResults(
+            groups, order, hiddenResultKeys,
+            allowPartial = lastResultsQuery != pinQuery,
+            canReadContacts = ::canUseContact
+        ) { publish(it, order) }
     }
 
     private suspend fun loadResultPinOrder(query: String): Map<String, Int> =
@@ -817,40 +928,13 @@ class SearchResultManager(
             order
         }
 
-    private suspend fun loadContentResults(query: String): List<SearchResult> {
-        if (query.isEmpty()) return emptyList()
-
-        val normalizedQuery = query.trim()
-        if (normalizedQuery.isEmpty() && query.contains(' ')) {
-            return withContext(ioDispatcher) {
-                SearchHistoryManager.getAll()
-                    .map { SearchResult.HistoryResult(it) }
-                    .withClearHistoryAction()
-            }
-        }
-
-        val lookupQuery = normalizeQuickSearchQuery(normalizedQuery)
-        if (lookupQuery.isEmpty()) return filterHistory(normalizedQuery)
-
-        return coroutineScope {
-            val historyDeferred = async { filterHistory(normalizedQuery) }
-            val appDeferred = async { filterApps(lookupQuery) }
-            val shortcutDeferred = async { filterShortcuts(lookupQuery) }
-            val contactDeferred = async { filterContacts(lookupQuery) }
-
-            appDeferred.await() +
-                    shortcutDeferred.await() +
-                    contactDeferred.await() +
-                    historyDeferred.await()
-        }
-    }
-
     fun triggerFirstResult(): Boolean {
+        if (searchTask?.query != binding.searchInput.text?.toString().orEmpty()) return false
         val first = lastResults.firstOrNull() ?: return false
         when (first) {
             is SearchResult.AppResult -> openApp(first.app, false)
             is SearchResult.ShortcutResult -> openShortcut(first, false)
-            is SearchResult.ContactResult -> callContact(activity, first.contact)
+            is SearchResult.ContactResult -> if (canUseContact()) callContact(activity, first.contact)
             is SearchResult.HistoryResult -> {
                 if (first.text == binding.searchInput.text?.toString().orEmpty()) return false
                 clickText(first.text)
@@ -916,7 +1000,7 @@ class SearchResultManager(
             .asSequence()
             .filter { it.isQuickSearchWhitelisted() }
             .filter { actionType ->
-                getGestureActionSearchIndex(actionType).tokens.any {
+                getGestureActionSearchTokens(actionType).any {
                     it.contains(normalizedQueryLowercase)
                 }
             }
@@ -924,12 +1008,11 @@ class SearchResultManager(
             .toList()
     }
 
-    private fun getGestureActionSearchIndex(actionType: GestureActionType): GestureActionSearchIndex {
+    private fun getGestureActionSearchTokens(actionType: GestureActionType): List<String> {
         val cacheKey = "${Locale.getDefault().toLanguageTag()}:${actionType.name}"
-        val tokens = gestureActionSearchCache.getOrPut(cacheKey) {
+        return gestureActionSearchCache.getOrPut(cacheKey) {
             buildGestureActionSearchTokens(actionType)
         }
-        return GestureActionSearchIndex(tokens)
     }
 
     private fun buildGestureActionSearchTokens(actionType: GestureActionType): List<String> {
@@ -956,26 +1039,17 @@ class SearchResultManager(
         activity.openLink("tel:$phone", false)
     }
 
-    private suspend fun filterApps(inputSequence: String): List<SearchResult.AppResult> {
-        val normalizedQuery = normalizeAppSearchToken(inputSequence)
-        val queryPinyin = normalizeAppSearchToken(PinyinUtils.getPinyinParse(inputSequence))
-        val queryInitials = normalizeAppSearchToken(PinyinUtils.getPinyinFP(inputSequence))
-        val resultSet = withContext(ioDispatcher) {
-            LinkedHashSet<APPModel>().apply {
-                addAll(getAPPDao().findByName(inputSequence, APPModel.FLAG_LAUNCHER))
-                addAll(getAPPDao().findByInitialsFK(inputSequence, APPModel.FLAG_LAUNCHER))
-                addAll(getAPPDao().findByPinYinFK(inputSequence, APPModel.FLAG_LAUNCHER))
-            }
-        }
-        return withContext(computeDispatcher) {
-            resultSet
+    private suspend fun filterApps(inputSequence: String): List<SearchResult.AppResult> =
+        withContext(computeDispatcher) {
+            val apps = getAPPDao().findQuickSearchApps(inputSequence, APPModel.FLAG_LAUNCHER)
+            if (apps.isEmpty()) return@withContext emptyList()
+            val normalizedQuery = normalizeAppSearchToken(inputSequence)
+            val queryPinyin = normalizeAppSearchToken(PinyinUtils.getPinyinParse(inputSequence))
+            val queryInitials = normalizeAppSearchToken(PinyinUtils.getPinyinFP(inputSequence))
+            apps.distinct()
                 .map {
-                    scoreApp(
-                        app = it,
-                        normalizedQuery = normalizedQuery,
-                        queryPinyin = queryPinyin,
-                        queryInitials = queryInitials
-                    )
+                    ensureActive()
+                    scoreApp(it, normalizedQuery, queryPinyin, queryInitials)
                 }
                 .sortedWith(
                     compareByDescending<AppSearchScore> { it.totalScore }
@@ -988,7 +1062,6 @@ class SearchResultManager(
                 )
                 .map { SearchResult.AppResult(it.app) }
         }
-    }
 
     private fun matchesGestureEvoSettings(query: String): Boolean {
         val normalizedQuery = query.trim().lowercase()
@@ -1010,13 +1083,8 @@ class SearchResultManager(
 
     private suspend fun filterContacts(query: String): List<SearchResult.ContactResult> {
         if (!contactSearchEnabled) return emptyList()
-        return try {
-            ContactSearchHelper.searchContacts(activity, query).take(10) // Limit number of contact results
-                .map { SearchResult.ContactResult(it) }
-        } catch (e: Exception) {
-            e.printStackTrace()
-            emptyList()
-        }
+        return ContactSearchHelper.searchContacts(activity, query).take(CONTACT_RESULT_LIMIT)
+            .map { SearchResult.ContactResult(it) }
     }
 
     private suspend fun filterShortcuts(query: String): List<SearchResult.ShortcutResult> = coroutineScope {
@@ -1041,7 +1109,32 @@ class SearchResultManager(
         }
     }
 
+    internal fun openBottomBarResult(result: SearchResult, longPress: Boolean) {
+        if (!activity.canExecuteSearch) return
+        when (result) {
+            is SearchResult.AppResult -> if (longPress) longPressApp(result.app) else openApp(result.app, false)
+            is SearchResult.ShortcutResult -> openShortcut(result, longPress)
+            is SearchResult.ContactResult -> {
+                if (ContactSearchHelper.hasContactPermission(activity)) callContact(activity, result.contact)
+            }
+            else -> Unit
+        }
+    }
+
+    private fun longPressApp(model: APPModel) {
+        lifecycleScope.launch(uiDispatcher) {
+            val prefs = SettingsSnapshotCache.current ?: activity.settingsStore.data.first()
+            if (!activity.canExecuteSearch) return@launch
+            if (model.pkgName != activity.packageName && prefs.readKey(KEY_LONG_PRESS_APP_FREEZE, false)) {
+                activity.appFreezeController.toggle(model)
+            } else {
+                openApp(model, true)
+            }
+        }
+    }
+
     private fun openApp(model: APPModel, freeform: Boolean) {
+        if (activity.appFreezeController.isChanging(model.pkgName)) return
         lifecycleScope.launch(uiDispatcher) {
             val link = uriBuilder(GestureActionType.OPEN_APP)
                 .appendQueryParameter("pkg", model.pkgName)
@@ -1079,12 +1172,26 @@ class SearchResultManager(
 
     private fun normalizePinQuery(query: String): String = query.trim().lowercase(Locale.ROOT)
 
-    private fun showResultOptions(result: SearchResult, itemView: View) {
+    private suspend fun showResultOptions(result: SearchResult, itemView: View) {
+        if (result is SearchResult.ContactResult && !canUseContact()) return
         val resultKey = result.pinKey() ?: return
         // Capture the displayed query so an input change cannot pin a result for another query.
         val query = lastResultsQuery
         val pinned = resultKey in displayedPinOrder
         val anchorView = itemView.findViewById<View>(R.id.function_icon)
+        val bottomBarGroup = result.bottomBarGroup()
+        val bottomBarPinned = if (bottomBarGroup != null) {
+            resultKey in SearchBottomBarPreferences.observeKeys(activity, bottomBarGroup).first()
+        } else {
+            false
+        }
+        // Reading a pin can suspend while the input changes or the row is recycled.
+        val position = binding.resultRecycler.getChildAdapterPosition(itemView)
+        if (!activity.canExecuteSearch || !itemView.isAttachedToWindow || query != lastResultsQuery ||
+            normalizePinQuery(binding.searchInput.text?.toString().orEmpty()) != query ||
+            lastRenderedResults?.getOrNull(position)?.pinKey() != resultKey
+        ) return
+        if (result is SearchResult.ContactResult && !canUseContact()) return
         val actions = buildList {
             if (result is SearchResult.AppResult) {
                 add(ActionTextMenuItem(activity.getString(R.string.menu_search_app_info)) {
@@ -1098,10 +1205,10 @@ class SearchResultManager(
             }
             if (result is SearchResult.ContactResult) {
                 add(ActionTextMenuItem(activity.getString(R.string.menu_contact_sms)) {
-                    sendSmsToContact(activity, result.contact)
+                    if (canUseContact()) sendSmsToContact(activity, result.contact)
                 })
                 add(ActionTextMenuItem(activity.getString(R.string.menu_contact_copy)) {
-                    copyContactNumber(activity, result.contact)
+                    if (canUseContact()) copyContactNumber(activity, result.contact)
                 })
             }
             add(ActionTextMenuItem(
@@ -1109,6 +1216,24 @@ class SearchResultManager(
             ) {
                 setResultPinned(query, resultKey, !pinned)
             })
+            if (bottomBarGroup != null) {
+                val title = if (bottomBarPinned) R.string.menu_search_bottom_bar_unpin
+                    else R.string.menu_search_bottom_bar_pin
+                add(ActionTextMenuItem(activity.getString(title)) {
+                    if (result is SearchResult.ContactResult && !canUseContact()) return@ActionTextMenuItem
+                    lifecycleScope.launch(uiDispatcher) {
+                        try {
+                            SearchBottomBarPreferences.setPinned(
+                                activity, bottomBarGroup, resultKey, !bottomBarPinned
+                            )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: java.io.IOException) {
+                            ToastHelper.showInUIThread(activity.applicationContext, R.string.search_bottom_bar_update_failed)
+                        }
+                    }
+                })
+            }
             add(ActionTextMenuItem(activity.getString(R.string.menu_search_result_hide), destructive = true) {
                 hideResult(result)
             })
@@ -1266,11 +1391,11 @@ class SearchResultManager(
             0.0
         }
 
-        val similarityScore = listOfNotNull(
-            safeSimilarity(normalizedQuery, normalizedName),
-            safeSimilarity(queryPinyin, normalizedPinyin).takeIf { includePinyin },
-            safeSimilarity(queryInitials, normalizedInitials).takeIf { includeInitials }
-        ).maxOrNull()?.times(28.0) ?: 0.0
+        // Normalization removes all whitespace, so each nonblank vector has exactly one term.
+        val exact = (normalizedQuery.isNotBlank() && normalizedQuery == normalizedName) ||
+            (includePinyin && queryPinyin == normalizedPinyin) ||
+            (includeInitials && queryInitials == normalizedInitials)
+        val similarityScore = if (exact) 28.0 else 0.0
 
         val usageScore = ln1p(app.openCount.coerceAtLeast(0L).toDouble()) * 14.0
         val recencyScore = computeRecencyScore(app.lastUsageTime)
@@ -1300,12 +1425,6 @@ class SearchResultManager(
             return 165.0 + coverageScore + positionScore
         }
         return 0.0
-    }
-
-    private fun safeSimilarity(query: String, candidate: String): Double {
-        if (query.isBlank() || candidate.isBlank()) return 0.0
-        val similarity = TextUtil.calculateSimilarity(TextUtil.createVector(query), candidate)
-        return if (similarity.isFinite()) similarity else 0.0
     }
 
     private fun computeRecencyScore(lastUsageTime: Long): Double {

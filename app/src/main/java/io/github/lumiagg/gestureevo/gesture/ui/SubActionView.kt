@@ -50,6 +50,8 @@ class SubActionView : ActionView {
     private val dragLongPressTimeout = ViewConfiguration.getLongPressTimeout().toLong()
 
     private var attachedView: View? = null
+    internal var motionEnabled = true
+    private var touchArea: List<Point> = emptyList()
 
     override var workMode = WorkMode.ACTIVE
         set(value) {
@@ -258,11 +260,12 @@ class SubActionView : ActionView {
 
     fun showSpread(attachView: View?, mirrorItem: Boolean? = null) {
         if (isShowing) return
+        val interrupted = prepareWheelShow()
         cancelPositionAnimation()
         itemMenuOverlay.hide()
         isShowing = true
+        attachedView = attachView
         if (attachView != null) {
-            attachedView = attachView
             state.centerX = attachView.x.toInt() + attachView.width / 2
             state.centerY = attachView.y.toInt() + attachView.height / 2
         }
@@ -277,20 +280,47 @@ class SubActionView : ActionView {
             state.sweepAngle = 360F
         }
         distributeItemsInRing()
+        if (workMode.isActive) touchArea = buildTouchArea()
         refreshItemState()
         statusCallback.onShow(attachView)
-        playShowAnim(true)
+        playShowAnim(motionEnabled, interrupted)
         clearViewBoundsCache()
     }
 
     fun hideShrink() {
         if (isShowing) {
+            selectItemAction.clearSelection()
             cancelPositionAnimation()
             itemMenuOverlay.hide()
             isShowing = false
             statusCallback.onHide()
-            playHideAnim()
+            playHideAnim(motionEnabled)
+            attachedView = null
+            touchArea = emptyList()
         }
+    }
+
+    // While spreading, touch targets are already at their final slots.
+    private fun buildTouchArea(): List<Point> {
+        val points = ArrayList<Point>((modelList.size + 1) * 4)
+        fun include(view: View, x: Float, y: Float, padding: Float) {
+            val left = x - padding
+            val top = y - padding
+            val right = x + view.layoutParams.width + padding
+            val bottom = y + view.layoutParams.height + padding
+            points.add(Point(left, top))
+            points.add(Point(left, bottom))
+            points.add(Point(right, top))
+            points.add(Point(right, bottom))
+        }
+        modelList.forEachIndexed { index, item ->
+            if (item.type == ItemType.NORMAL) {
+                val slot = ringsFlatten.getOrNull(index) ?: return@forEachIndexed
+                include(item.view, slot.x, slot.y, config.itemDiameter / 2)
+            }
+        }
+        attachedView?.let { include(it, it.x, it.y, config.initRadius / 2) }
+        return computeConvexHull(points)
     }
 
     fun hasSelectAction(): Boolean {
@@ -468,16 +498,30 @@ class SubActionView : ActionView {
 
     inner class SelectItemAction {
         private var selectedModelItem: ModelItem? = null
-        private var selectedTime = 0L
         private var isPress = false
         var hasSelectedItem = false
         var actionExecuted = false
+        private val longPress = Runnable {
+            if (actionExecuted || !isShowing || selectedModelItem == null) return@Runnable
+            isPress = true
+            if (!disableAllWheelVibrate) VibratorUtils.vibrator(context, true)
+            executeAction(isPress, isUp = false)
+        }
+
+        fun clearSelection() {
+            removeCallbacks(longPress)
+            selectedModelItem?.view?.setIsSelected(false)
+            selectedModelItem = null
+            hasSelectedItem = false
+            isPress = false
+        }
 
         fun onTouchEvent(event: MotionEvent) {
-            when (event.action) {
+            when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> handleActionDown(event)
                 MotionEvent.ACTION_MOVE -> handleActionMove(event)
                 MotionEvent.ACTION_UP -> handleActionUp(event)
+                MotionEvent.ACTION_CANCEL -> hideShrink()
             }
         }
 
@@ -494,36 +538,26 @@ class SubActionView : ActionView {
         private fun handleActionMove(event: MotionEvent) {
             if (!isShowing || actionExecuted) return
 
-            if (!withinRing(event)) {
+            if (!isPointInPolygon(Point(event.rawX, event.rawY), touchArea)) {
                 hideShrink()
+                return
             }
 
             val modelItem = findChildViewUnder(event.rawX, event.rawY)?.let {
                 if (it.type == ItemType.INVISIBLE) null else it
             }
-            if (modelItem != null && selectedModelItem == modelItem) return
+            if (modelItem === selectedModelItem) return
             if (modelItem?.type == ItemType.WHITEBOARD && workMode == WorkMode.ACTIVE) return
 
-
-            selectedTime = System.currentTimeMillis()
+            removeCallbacks(longPress)
+            selectedModelItem?.view?.setIsSelected(false)
             selectedModelItem = modelItem
             isPress = false
 
             statusCallback.onSelectChanged(selectedModelItem)
 
             selectedModelItem?.let {
-                postDelayed({
-                    if (!actionExecuted && isShowing && selectedModelItem == modelItem && System.currentTimeMillis() - selectedTime > 450) {
-                        isPress = true
-                        if (!disableAllWheelVibrate) {
-                            VibratorUtils.vibrator(context, true)
-                        }
-                        executeAction(isPress, isUp = false)
-                    }
-                }, 500)
-            }
-
-            selectedModelItem?.let {
+                postDelayed(longPress, 500)
                 if (!it.view.isSelected) {
                     it.view.setIsSelected(true)
                     if (!disableAllWheelVibrate) {
@@ -534,56 +568,12 @@ class SubActionView : ActionView {
                     }
                 }
             }
-
-            for (item in modelList) {
-                if (item.view.isSelected && selectedModelItem != item) {
-                    item.view.setIsSelected(false)
-                }
-            }
         }
 
         private fun handleActionUp(event: MotionEvent) {
             if (!isShown || actionExecuted) return
             executeAction(isPress, isUp = true)
             hideShrink()
-        }
-
-        private fun withinRing(event: MotionEvent): Boolean {
-            val points = ArrayList<Point>()
-            val location = IntArray(2)
-            modelList.forEach {
-                if (it.type == ItemType.NORMAL) {
-                    val view = it.view
-                    val left = view.x - config.itemDiameter / 2
-                    val top = view.y - config.itemDiameter / 2
-                    val right = left + view.layoutParams.width + config.itemDiameter
-                    val bottom = top + view.layoutParams.height + config.itemDiameter
-                    points.add(Point(left, top))
-                    points.add(Point(left, bottom))
-                    points.add(Point(right, top))
-                    points.add(Point(right, bottom))
-                }
-            }
-            attachedView?.let {
-                it.getLocationOnScreen(location)
-                val left = it.x - config.initRadius / 2
-                val top = it.y - config.initRadius / 2
-                val right = left + it.layoutParams.width + config.initRadius
-                val bottom = top + it.layoutParams.height + config.initRadius
-                points.add(Point(left, top))
-                points.add(Point(left, bottom))
-                points.add(Point(right, top))
-                points.add(Point(right, bottom))
-            }
-            val convexHull = computeConvexHull(points)
-            val isInside =
-                isPointInPolygon(
-                    Point(
-                        event.rawX,
-                        event.rawY
-                    ), convexHull
-                )
-            return isInside
         }
 
         private fun executeAction(isPress: Boolean, isUp: Boolean): Boolean {

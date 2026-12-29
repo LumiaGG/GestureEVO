@@ -64,6 +64,7 @@ class RoundImageTextView @JvmOverloads constructor(
     var applyGlobalImageRoundPercent = true
 
     private var isUsingBackplate = false
+    private var backplateIconInset: Int? = null
     private var transparentBackground = false
     private var usesSelectionBackground = false
     private var elevationBeforeTransparentBackground: Float? = null
@@ -95,7 +96,7 @@ class RoundImageTextView @JvmOverloads constructor(
 
     fun refreshTheme() {
         if (isUsingBackplate) {
-            setImageWithBackplate(imageFilterView.drawable)
+            setImageWithBackplate(imageFilterView.drawable, iconInset = backplateIconInset)
         }
         _textView?.takeIf { it.isVisible }?.setTextColor(DynamicColorUtils.onPrimaryContainerColor)
         _badgeView?.let(::updateBadgeAppearance)
@@ -294,12 +295,13 @@ class RoundImageTextView @JvmOverloads constructor(
 
     fun setImage(source: Any?) {
         isUsingBackplate = false
+        backplateIconInset = null
         when (source) {
             is Bitmap -> imageFilterView.setImageBitmap(source)
             is Drawable -> imageFilterView.setImageDrawable(source)
             is Int -> imageFilterView.setImageResource(source)
             is Uri -> imageFilterView.setImageURI(source)
-            null -> imageFilterView.setImageURI(null)
+            null -> imageFilterView.setImageDrawable(null)
             else -> throw IllegalArgumentException("Unsupported source type")
         }
         imageFilterView.background = null
@@ -342,6 +344,7 @@ class RoundImageTextView @JvmOverloads constructor(
         iconInset: Int? = null,
     ) {
         isUsingBackplate = true
+        backplateIconInset = iconInset
         val icon = drawable.mutate()
         val backplate = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
@@ -356,19 +359,13 @@ class RoundImageTextView @JvmOverloads constructor(
             backplateInset,
             backplateInset
         )
-        imageFilterView.setPadding(
-            resolvedIconInset,
-            resolvedIconInset,
-            resolvedIconInset,
-            resolvedIconInset
-        )
+        applyBackplateIconInset(resolvedIconInset)
         imageFilterView.setImageDrawable(icon)
         if (tintColor != null) {
             imageFilterView.imageTintMode = android.graphics.PorterDuff.Mode.SRC_IN
             imageFilterView.imageTintList = ColorStateList.valueOf(tintColor)
         } else {
             imageFilterView.imageTintList = null
-            imageFilterView.clearColorFilter()
         }
         imageFilterView.visibility = VISIBLE
         _textView?.visibility = GONE
@@ -376,6 +373,16 @@ class RoundImageTextView @JvmOverloads constructor(
         if (applyGlobalImageRoundPercent) {
             setImageRoundPercent(IconHelper.iconImageRoundPercent)
         }
+    }
+
+    internal fun updateBackplateIconInset(inset: Int) {
+        if (!isUsingBackplate || backplateIconInset == inset) return
+        backplateIconInset = inset
+        applyBackplateIconInset(inset)
+    }
+
+    private fun applyBackplateIconInset(inset: Int) {
+        imageFilterView.setPadding(inset, inset, inset, inset)
     }
 
     fun copyImagePresentationFrom(source: RoundImageTextView) {
@@ -410,8 +417,7 @@ class RoundImageTextView @JvmOverloads constructor(
         params.setMargins(padding, padding, padding, padding)
         imageFilterView.layoutParams = params
         if (changed && isUsingBackplate) {
-            val inset = (8.dp2px - imagePadding * 0.3f).toInt().coerceAtLeast(0)
-            imageFilterView.setPadding(inset, inset, inset, inset)
+            applyBackplateIconInset(backplateIconInset ?: (8.dp2px - imagePadding * 0.3f).toInt().coerceAtLeast(0))
         }
     }
 
@@ -429,6 +435,15 @@ class RoundImageTextView @JvmOverloads constructor(
     @SuppressLint("InlinedApi")
     fun setText(text: CharSequence) {
         val textView = ensureTextView()
+        isUsingBackplate = false
+        backplateIconInset = null
+        imageFilterView.apply {
+            if (brightness != 1f) brightness = 1f
+            setImageDrawable(null)
+            background = null
+            imageTintList = null
+            visibility = GONE
+        }
         val processed = processText(text)
         val hasCjk = containsCjk(processed)
         if (hasCjk) {
@@ -443,7 +458,6 @@ class RoundImageTextView @JvmOverloads constructor(
         textView.text = processed
         textView.visibility = VISIBLE
         textView.setTextColor(DynamicColorUtils.onPrimaryContainerColor)
-        imageFilterView.visibility = GONE
         post { adjustTextSizeToFit() }
     }
 

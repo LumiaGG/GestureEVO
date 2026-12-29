@@ -25,33 +25,41 @@ import java.util.concurrent.ConcurrentHashMap
 
 object PinPoolStore {
     private const val TAG = "PinPoolStore"
-    private const val KEY_PIN_POOL_ITEMS = "pin_pool_items"
+    internal const val KEY_PIN_POOL_ITEMS = "pin_pool_items"
     private const val PIN_DIR_NAME = "pin_pool"
     private val migrateMutex = Mutex()
     private val inFlightContentHashes = ConcurrentHashMap.newKeySet<String>()
 
-    suspend fun loadPins(context: Context): MutableList<PinPoolItem> = withContext(Dispatchers.IO) {
+    // Directory swaps must not race cleanup of records whose image appears to be missing.
+    private val pinFilesMutex = Mutex()
+
+    internal suspend fun <T> withPinFiles(operation: suspend () -> T): T =
+        withContext(Dispatchers.IO) { pinFilesMutex.withLock { operation() } }
+
+    internal suspend fun <T> withPinSnapshot(context: Context, read: (List<PinPoolItem>) -> T): T = withPinFiles {
         ensureMigrated(context)
-        cleanupMissingImages(context).toMutableList()
+        read(cleanupMissingImages(context))
     }
 
+    suspend fun loadPins(context: Context): MutableList<PinPoolItem> = withPinSnapshot(context) { it.toMutableList() }
+
     suspend fun loadPinsForDisplay(context: Context): MutableList<PinPoolItem> =
-        withContext(Dispatchers.IO) {
+        withPinFiles {
             ensureMigrated(context)
             purgeExpiredAutoSave(context)
             cleanupMissingImages(context).toMutableList()
         }
 
-    suspend fun findPin(context: Context, id: String): PinPoolItem? = withContext(Dispatchers.IO) {
+    suspend fun findPin(context: Context, id: String): PinPoolItem? = withPinFiles {
         ensureMigrated(context)
         getPinPoolDao().findById(id)?.toItem()?.let { normalizePinImagePath(pinImageDir(context), it) }
     }
 
     suspend fun addTextPin(context: Context, text: String): PinPoolItem? =
-        withContext(Dispatchers.IO) {
+        withPinFiles {
             ensureMigrated(context)
             val content = text.trim()
-            if (content.isEmpty()) return@withContext null
+            if (content.isEmpty()) return@withPinFiles null
             val item = PinPoolItem(
                 id = UUID.randomUUID().toString(),
                 type = PinType.TEXT,
@@ -68,7 +76,7 @@ object PinPoolStore {
         category: String = PinPoolCategory.GENERAL,
         contentHash: String = "",
     ): PinPoolItem? =
-        withContext(Dispatchers.IO) {
+        withPinFiles {
             ensureMigrated(context)
             val dir = File(context.filesDir, PIN_DIR_NAME).apply { mkdirs() }
             val id = UUID.randomUUID().toString()
@@ -76,11 +84,11 @@ object PinPoolStore {
             try {
                 FileOutputStream(file).use { output ->
                     if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
-                        return@withContext null
+                        return@withPinFiles null
                     }
                 }
             } catch (e: Exception) {
-                return@withContext null
+                return@withPinFiles null
             }
             val item = PinPoolItem(
                 id = id,
@@ -148,10 +156,10 @@ object PinPoolStore {
     }
 
     suspend fun togglePinTop(context: Context, target: PinPoolItem): MutableList<PinPoolItem> =
-        withContext(Dispatchers.IO) {
+        withPinFiles {
             ensureMigrated(context)
             val dao = getPinPoolDao()
-            val existing = dao.findById(target.id) ?: return@withContext loadCurrentPins(context)
+            val existing = dao.findById(target.id) ?: return@withPinFiles loadCurrentPins(context)
             val newPinnedAt = if (existing.pinnedAt > 0L) 0L else System.currentTimeMillis()
             dao.update(existing.copy(pinnedAt = newPinnedAt))
             loadCurrentPins(context)
@@ -161,16 +169,16 @@ object PinPoolStore {
         context: Context,
         target: PinPoolItem,
         reminderAt: Long
-    ): MutableList<PinPoolItem> = withContext(Dispatchers.IO) {
+    ): MutableList<PinPoolItem> = withPinFiles {
         ensureMigrated(context)
         val dao = getPinPoolDao()
-        val existing = dao.findById(target.id) ?: return@withContext loadCurrentPins(context)
+        val existing = dao.findById(target.id) ?: return@withPinFiles loadCurrentPins(context)
         dao.update(existing.copy(reminderAt = reminderAt))
         loadCurrentPins(context)
     }
 
     suspend fun deletePin(context: Context, target: PinPoolItem): MutableList<PinPoolItem> =
-        withContext(Dispatchers.IO) {
+        withPinFiles {
             ensureMigrated(context)
             val dao = getPinPoolDao()
             val existing = dao.findById(target.id)
@@ -185,7 +193,7 @@ object PinPoolStore {
         context: Context,
         category: String = PinPoolCategory.GENERAL,
     ): MutableList<PinPoolItem> =
-        withContext(Dispatchers.IO) {
+        withPinFiles {
             ensureMigrated(context)
             val dao = getPinPoolDao()
             dao.getUnpinnedByCategory(category).forEach { item ->
@@ -197,13 +205,12 @@ object PinPoolStore {
             loadCurrentPins(context)
         }
 
-    suspend fun replaceAll(context: Context, items: List<PinPoolItem>) = withContext(Dispatchers.IO) {
-        val validated = validatePinImagePaths(pinImageDir(context), items)
-        ensureMigrated(context)
+    // The restore transaction supplies the validated index, including any legacy settings entry.
+    internal suspend fun replaceFromBackup(items: List<PinPoolItem>) {
         val dao = getPinPoolDao()
         dao.deleteAll()
-        if (validated.isNotEmpty()) {
-            dao.insertAll(validated.map { it.toModel() })
+        if (items.isNotEmpty()) {
+            dao.insertAll(items.map { it.toModel() })
         }
     }
 

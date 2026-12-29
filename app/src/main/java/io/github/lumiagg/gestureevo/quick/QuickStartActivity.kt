@@ -1,8 +1,6 @@
 package io.github.lumiagg.gestureevo.quick
 
-import android.animation.AnimatorSet
-import android.animation.ObjectAnimator
-import android.animation.Animator
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -95,7 +93,8 @@ class QuickStartActivity : AppCompatActivity() {
 
     private lateinit var binding: QuickStartFloatingViewBinding
     private var isResizeMode = false
-    private var isAnimating = false
+    private var panelAnimation: ValueAnimator? = null
+    private var closing = false
     private var keyboardBackgroundBlurEnabled = false
     private var keyboardCardBackgroundBlurEnabled = false
     private val minSize = MIN_SIZE.dp2px.toInt()
@@ -145,7 +144,7 @@ class QuickStartActivity : AppCompatActivity() {
             withContext(Dispatchers.Main) {
                 binding.root.visibility = View.VISIBLE
                 binding.root.doOnPreDraw {
-                    if (!isFinishing && !isDestroyed) showWithAnimation()
+                    if (!isFinishing && !isDestroyed && !closing) animatePanel(opening = true)
                 }
             }
         }
@@ -294,6 +293,7 @@ class QuickStartActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        cancelPanelAnimation()
         GlassEffectUtils.applyWindowBlur(window, false)
         super.onDestroy()
     }
@@ -431,49 +431,31 @@ class QuickStartActivity : AppCompatActivity() {
         )
     }
 
-    private fun showWithAnimation() {
-        if (isAnimating) return
-        isAnimating = true
-
-        AnimatorSet().apply {
-            val animators = mutableListOf<Animator>(
-                ObjectAnimator.ofFloat(binding.quickStart, View.ALPHA, 0f, 1f),
-                ObjectAnimator.ofFloat(binding.quickStart, View.SCALE_X, 0.8f, 1f),
-                ObjectAnimator.ofFloat(binding.quickStart, View.SCALE_Y, 0.8f, 1f)
-            )
-            if (keyboardBackgroundBlurEnabled) {
-                GlassEffectUtils.createWindowBlurAnimator(window, 0f, 1f)?.let(animators::add)
-            }
-            playTogether(animators)
-            interpolator = EMPHASIZED
-            duration = 300
-            addListener(onEnd = { isAnimating = false })
-            start()
-        }
+    private fun cancelPanelAnimation() {
+        panelAnimation?.removeAllListeners()
+        panelAnimation?.cancel()
+        panelAnimation = null
     }
 
-    private fun hideWithAnimation(onEnd: () -> Unit = {}) {
-        if (isAnimating) return
-        isAnimating = true
-
-        AnimatorSet().apply {
-            val animators = mutableListOf<Animator>(
-                ObjectAnimator.ofFloat(binding.quickStart, View.ALPHA, 1f, 0f),
-                ObjectAnimator.ofFloat(binding.quickStart, View.SCALE_X, 1f, 0.8f),
-                ObjectAnimator.ofFloat(binding.quickStart, View.SCALE_Y, 1f, 0.8f)
-            )
-            if (keyboardBackgroundBlurEnabled) {
-                GlassEffectUtils.createWindowBlurAnimator(window, 1f, 0f)?.let(animators::add)
-            }
-            playTogether(animators)
-            duration = 250
-            interpolator = EMPHASIZED_ACCELERATE
-            addListener(onEnd = {
-                isAnimating = false
-                onEnd()
-            })
-            start()
+    private fun animatePanel(opening: Boolean) {
+        cancelPanelAnimation()
+        val panel = binding.quickStart
+        val animator = ValueAnimator.ofFloat(panel.alpha, if (opening) 1f else 0f)
+        panelAnimation = animator
+        animator.duration = if (opening) 300L else 250L
+        animator.interpolator = if (opening) EMPHASIZED else EMPHASIZED_ACCELERATE
+        animator.addUpdateListener {
+            val progress = it.animatedValue as Float
+            panel.alpha = progress
+            panel.scaleX = 0.8f + 0.2f * progress
+            panel.scaleY = panel.scaleX
+            if (keyboardBackgroundBlurEnabled) GlassEffectUtils.applyWindowBlurProgress(window, progress)
         }
+        animator.addListener(onEnd = {
+            panelAnimation = null
+            if (!opening) finish()
+        })
+        animator.start()
     }
 
     private fun openAPP(model: APPModel, freeform: Boolean) {
@@ -491,9 +473,12 @@ class QuickStartActivity : AppCompatActivity() {
     }
 
     private fun finishWithAnimation() = lifecycleScope.launch(Dispatchers.Main) {
-        if (binding.root.isVisible) {
-            hideWithAnimation { finish() }
+        if (closing || isFinishing) return@launch
+        closing = true
+        if (binding.root.isVisible && binding.quickStart.alpha > 0f) {
+            animatePanel(opening = false)
         } else {
+            cancelPanelAnimation()
             finish()
         }
     }

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="pointer_hover_color_picker">Pick color</string>
+  <string name="pointer_color_instructions">Tap or drag to sample. Release to copy HEX. Touch with two fingers to cancel.</string>
+  <string name="pointer_color_fine">Drag to fine-tune</string>
+  <string name="pointer_color_unavailable">Color picking is unavailable on this screen</string>
+  <string name="pointer_color_copied">HEX color copied</string>
+  <string name="pointer_color_copy_failed">Could not copy the color</string>
+</resources>

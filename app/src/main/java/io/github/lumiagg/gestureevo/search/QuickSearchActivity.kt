@@ -35,12 +35,14 @@ import androidx.core.view.WindowCompat
 import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 
 import io.github.lumiagg.gestureevo.R
 import io.github.lumiagg.gestureevo.databinding.ActivityQuickSearchBinding
 import io.github.lumiagg.gestureevo.gesture.TriggerSide
 import io.github.lumiagg.gestureevo.gesture.config.GestureActionType
 import io.github.lumiagg.gestureevo.search.config.SearchEngine
+import io.github.lumiagg.gestureevo.search.config.SearchResult
 import io.github.lumiagg.gestureevo.settings.AppearanceSettingsActivity.Companion.KEY_SEARCH_BACKGROUND_BLUR
 import io.github.lumiagg.gestureevo.settings.AppearanceSettingsActivity.Companion.KEY_SEARCH_CARD_BACKGROUND_BLUR
 import io.github.lumiagg.gestureevo.settings.AppearanceSettingsActivity.Companion.KEY_SEARCH_BACKGROUND_COLOR
@@ -48,6 +50,7 @@ import io.github.lumiagg.gestureevo.settings.SearchEngineSettingsActivity.Compan
 import io.github.lumiagg.gestureevo.settings.SearchEngineSettingsActivity.Companion.KEY_ENTER_FIRST_RESULT
 import io.github.lumiagg.gestureevo.settings.SearchEngineSettingsActivity.Companion.KEY_KEEP_LAST_SEARCH_RESULT
 import io.github.lumiagg.gestureevo.settings.SearchEngineSettingsActivity.Companion.KEY_KEYBOARD_FOLLOW_ANIMATION
+import io.github.lumiagg.gestureevo.settings.SearchEngineSettingsActivity.Companion.KEY_SHOW_ENGINE_BAR
 import io.github.lumiagg.gestureevo.utils.ActionProxy
 import io.github.lumiagg.gestureevo.utils.ClipboardUtils
 import io.github.lumiagg.gestureevo.utils.GlassEffectUtils
@@ -56,6 +59,7 @@ import io.github.lumiagg.gestureevo.utils.TransparentActivityLauncher
 import io.github.lumiagg.gestureevo.utils.PhoneDetector
 import io.github.lumiagg.gestureevo.utils.ToastHelper
 import io.github.lumiagg.gestureevo.utils.UrlDetector
+import io.github.lumiagg.gestureevo.utils.observeKey
 import io.github.lumiagg.gestureevo.utils.readKey
 import io.github.lumiagg.gestureevo.utils.settingsStore
 import io.github.lumiagg.gestureevo.utils.SettingsSnapshotCache
@@ -64,7 +68,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
@@ -115,6 +123,18 @@ class QuickSearchActivity : AppCompatActivity() {
     private lateinit var positionManager: QuickSearchPositionManager
     private lateinit var resultManager: SearchResultManager
     private lateinit var engineManager: SearchEngineManager
+    internal val appFreezeController by lazy {
+        SearchAppFreezeController(this) { frozenApps ->
+            binding.searchBottomBar.setFrozenApps(frozenApps)
+            resultManager.setFrozenApps(frozenApps)
+        }
+    }
+    private var bottomBarSections = emptyList<SearchBottomBarSection>()
+    private val bottomBarContactAccess = MutableStateFlow(false)
+    private val bottomBarRequested = MutableStateFlow(false)
+    private var showEngineBar = true
+    private val previewSortMode: Boolean
+        get() = intent.getBooleanExtra("previewSortMode", false)
     private var pendingImageEngine: SearchEngine? = null
     private var pendingImageSearchFreeform = false
     private val attachedImageUris = mutableListOf<Uri>()
@@ -289,6 +309,7 @@ class QuickSearchActivity : AppCompatActivity() {
 
     private fun initialize(preferences: Preferences) {
         initConfigData(preferences)
+        showEngineBar = preferences.readKey(KEY_SHOW_ENGINE_BAR, true)
         motionController = QuickSearchMotionController(
             activity = this@QuickSearchActivity,
             binding = binding,
@@ -304,6 +325,7 @@ class QuickSearchActivity : AppCompatActivity() {
         // Reserve the final engine geometry before the first frame; data and icons
         // can arrive later without moving the bottom-anchored combined card.
         engineManager.configureEngineRecycler(preferences)
+        updateBottomBars(binding.searchInput.text?.toString().orEmpty())
         initView()
         motionController.bind()
         if (keepBackgroundBlurOnEnter) {
@@ -317,6 +339,10 @@ class QuickSearchActivity : AppCompatActivity() {
         binding.root.doOnPreDraw {
             binding.root.post {
                 firstFrame.complete(Unit)
+                if (!isClosing && !isDestroyed) {
+                    appFreezeController.start()
+                    observeBottomBar()
+                }
             }
         }
         engineManager.ensureEnginesLoaded()
@@ -360,10 +386,13 @@ class QuickSearchActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
+                if (isHighlighting) return
                 val text = s?.toString() ?: ""
                 // Rejecting an IME newline or updating spans can notify this listener
                 // without changing the query. Keep an Enter request alive in that case.
-                if (text != observedInputText) {
+                val changed = text != observedInputText
+                val emptyStateChanged = text.isEmpty() != observedInputText.isEmpty()
+                if (changed) {
                     observedInputText = text
                     inputRevision++
                     inputReadyForSave = true
@@ -374,15 +403,14 @@ class QuickSearchActivity : AppCompatActivity() {
                     urls = UrlDetector.findUrls(text),
                     phoneMatches = PhoneDetector.findPhoneMatches(text)
                 )
-                if (!isHighlighting) {
-                    isHighlighting = true
-                    try {
-                        highlightUrlsInInput(s, analysis)
-                    } finally {
-                        isHighlighting = false
-                    }
+                isHighlighting = true
+                try {
+                    highlightUrlsInInput(s, analysis)
+                } finally {
+                    isHighlighting = false
                 }
-                resultManager.updateSearchResults(analysis)
+                if (emptyStateChanged) updateBottomBars(text)
+                if (changed || text.isEmpty()) resultManager.updateSearchResults(analysis)
                 updateInputLines(text)
                 updateInputActionVisibility(text)
             }
@@ -462,6 +490,59 @@ class QuickSearchActivity : AppCompatActivity() {
             binding.imageAttachButton.contentDescription =
                 getString(R.string.quick_search_add_image)
         }
+    }
+
+    private fun observeBottomBar() {
+        lifecycleScope.launch(uiDispatcher) {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    settingsStore.observeKey(KEY_SHOW_ENGINE_BAR, true).distinctUntilChanged().collect { show ->
+                        if (showEngineBar != show) {
+                            showEngineBar = show
+                            updateBottomBars(binding.searchInput.text?.toString().orEmpty())
+                        }
+                    }
+                }
+                // A search opened with text needs no pinned items until the input is cleared.
+                bottomBarRequested.first { it }
+                refreshBottomBarContactAccess()
+                SearchBottomBarPreferences.observeConfig(applicationContext)
+                    .combine(bottomBarContactAccess) { groups, allowed ->
+                        if (allowed) groups else groups.filterNot { it.group == SearchBottomBarGroup.CONTACTS }
+                    }
+                    .distinctUntilChanged()
+                    .collectLatest { config ->
+                        val sections = SearchBottomBarData.loadSections(applicationContext, config)
+                        if (!isClosing) renderBottomBar(sections)
+                    }
+            }
+        }
+    }
+
+    private fun refreshBottomBarContactAccess() {
+        val allowed = ContactSearchHelper.hasContactPermission(this)
+        bottomBarContactAccess.value = allowed
+        if (!allowed && bottomBarSections.isNotEmpty()) renderBottomBar(bottomBarSections)
+    }
+
+    private fun renderBottomBar(sections: List<SearchBottomBarSection>) {
+        val visible = if (ContactSearchHelper.hasContactPermission(this)) sections else {
+            sections.filterNot { it.items.firstOrNull() is SearchResult.ContactResult }
+        }
+        if (bottomBarSections == visible) return
+        bottomBarSections = visible
+        appFreezeController.trackBottomBar(visible)
+        binding.searchBottomBar.render(visible, resultManager::openBottomBarResult)
+        updateBottomBars(binding.searchInput.text?.toString().orEmpty())
+    }
+
+    private fun updateBottomBars(text: String) {
+        val preview = previewSortMode
+        bottomBarRequested.value = text.isEmpty() && !preview
+        val showBottomBar = bottomBarRequested.value && bottomBarSections.isNotEmpty()
+        binding.searchBottomBar.isVisible = showBottomBar
+        engineManager.setEngineBarAllowed(preview || (showEngineBar && !showBottomBar))
+        resultManager.onAvailableSpaceChanged()
     }
 
     private fun updateInputLines(text: String) = binding.searchInput.post {
@@ -553,6 +634,7 @@ class QuickSearchActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (!::motionController.isInitialized || isClosing) return
+        refreshBottomBarContactAccess()
         engineManager.ensureEnginesLoaded()
         motionController.refreshViewport()
         onSearchViewportChanged()
@@ -580,6 +662,10 @@ class QuickSearchActivity : AppCompatActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && ::resultManager.isInitialized) {
+            resultManager.refreshContactAccess()
+            refreshBottomBarContactAccess()
+        }
         if (::motionController.isInitialized) {
             motionController.onWindowFocusChanged(hasFocus)
         }
@@ -609,6 +695,7 @@ class QuickSearchActivity : AppCompatActivity() {
         triggerSide = intent.getStringExtra(TriggerSide.EXTRA_TRIGGER_SIDE)
         if (!::binding.isInitialized) return
         if (!isClosing) {
+            updateBottomBars(binding.searchInput.text?.toString().orEmpty())
             engineManager.ensureEnginesLoaded()
             motionController.requestKeyboardOnActivation()
         }

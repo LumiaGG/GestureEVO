@@ -84,10 +84,14 @@ import io.github.lumiagg.gestureevo.utils.RecentAppsRecorder
 import io.github.lumiagg.gestureevo.utils.ToastHelper
 import io.github.lumiagg.gestureevo.utils.TransparentActivityLauncher
 import io.github.lumiagg.gestureevo.utils.dp2px
+import io.github.lumiagg.gestureevo.utils.fitPreviewSampleSize
 import io.github.lumiagg.gestureevo.utils.observeKey
 import io.github.lumiagg.gestureevo.utils.readKey
 import io.github.lumiagg.gestureevo.utils.settingsStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -115,16 +119,18 @@ class PinPoolFloating : AppCompatActivity() {
     private var dragTargetPosition = EXTERNAL_DROP_POSITION_BOTTOM
     private var preparedDragItemId: String? = null
     private var preparedDragUri: Uri? = null
+    private val previewLoads = mutableMapOf<AppCompatImageView, Job>()
+    private val previewDecoders = Semaphore(2)
     private val imageBoundsCache = mutableMapOf<String, Pair<Int, Int>>()
     private val previewBitmapCache = object : LruCache<String, Bitmap>(previewCacheSizeKb()) {
         override fun sizeOf(key: String, value: Bitmap): Int {
-            return (value.byteCount / 1024).coerceAtLeast(1)
+            return (value.allocationByteCount / 1024).coerceAtLeast(1)
         }
     }
     private val textPinPaddingPx by lazy { 12.dp2px.toInt() }
     private val imagePinPaddingPx by lazy { 4.dp2px.toInt() }
     private val pinnedStrokeWidthPx by lazy { 4.dp2px.toInt() }
-    private val previewMaxWidthPx by lazy { 720.dp2px.toInt() }
+    private val previewMaxWidthPx by lazy { min(resources.displayMetrics.widthPixels, 720.dp2px.toInt()) }
     private val previewMaxHeightPx by lazy { 420.dp2px.toInt() }
     private val imageShareLauncher by lazy { ImageShareLauncher(this) }
 
@@ -174,6 +180,10 @@ class PinPoolFloating : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        previewLoads.values.forEach { it.cancel() }
+        previewLoads.clear()
+        previewBitmapCache.evictAll()
+        imageBoundsCache.clear()
         currentActivity?.get()?.let { activity ->
             if (activity === this) {
                 currentActivity = null
@@ -225,12 +235,18 @@ class PinPoolFloating : AppCompatActivity() {
         binding.cardContainer.alpha = 0f
         binding.cardContainer.scaleX = 0.96f
         binding.cardContainer.scaleY = 0.96f
+        binding.pinRecycler.addRecyclerListener { holder ->
+            val image = holder.itemView.findViewById<AppCompatImageView>(R.id.previewImage)
+            previewLoads.remove(image)?.cancel()
+            image.setImageDrawable(null)
+        }
         binding.pinRecycler.linear().setup {
             addType<PinPoolItem>(R.layout.pin_pool_item)
 
             onBind {
                 val item = getModel<PinPoolItem>()
                 val itemBinding = PinPoolItemBinding.bind(itemView)
+                previewLoads.remove(itemBinding.previewImage)?.cancel()
                 val itemCard = itemView as MaterialCardView
                 val hasImage = item.type == PinType.IMAGE
                 val contentPadding = if (hasImage) imagePinPaddingPx else textPinPaddingPx
@@ -470,7 +486,9 @@ class PinPoolFloating : AppCompatActivity() {
             return
         }
 
-        val cacheKey = previewCacheKey(path, previewMaxWidthPx, previewMaxHeightPx)
+        val width = previewMaxWidthPx
+        val height = previewMaxHeightPx
+        val cacheKey = previewCacheKey(path, width, height)
         imageView.tag = cacheKey
         applyImageBounds(imageView, imageBoundsCache[path])
 
@@ -480,17 +498,21 @@ class PinPoolFloating : AppCompatActivity() {
         }
 
         imageView.setImageDrawable(null)
-        lifecycleScope.launch(Dispatchers.Main) {
-            val preview = withContext(Dispatchers.IO) {
-                loadImagePreview(path, previewMaxWidthPx, previewMaxHeightPx)
+        previewLoads[imageView] = lifecycleScope.launch(Dispatchers.Main) {
+            try {
+                val preview = withContext(Dispatchers.IO) {
+                    previewDecoders.withPermit { loadImagePreview(path, width, height) }
+                }
+                if (imageView.tag != cacheKey) return@launch
+                applyImageBounds(imageView, preview.bounds)
+                preview.bounds?.let { imageBoundsCache[path] = it }
+                preview.bitmap?.let { bitmap ->
+                    previewBitmapCache.put(cacheKey, bitmap)
+                    imageView.setImageBitmap(bitmap)
+                }
+            } finally {
+                if (previewLoads[imageView] === coroutineContext[Job]) previewLoads.remove(imageView)
             }
-            if (imageView.tag != cacheKey) return@launch
-            applyImageBounds(imageView, preview.bounds)
-            preview.bounds?.let { imageBoundsCache[path] = it }
-            preview.bitmap?.let { bitmap ->
-                previewBitmapCache.put(cacheKey, bitmap)
-                imageView.setImageBitmap(bitmap)
-            } ?: imageView.setImageDrawable(null)
         }
     }
 
@@ -1289,7 +1311,7 @@ class PinPoolFloating : AppCompatActivity() {
             null
         }
         if (bounds == null) return ImagePreview(null, null)
-        options.inSampleSize = calculateInSampleSize(options, reqWidth, reqHeight)
+        options.inSampleSize = fitPreviewSampleSize(bounds.first, bounds.second, reqWidth, reqHeight)
         options.inJustDecodeBounds = false
         return ImagePreview(bounds, BitmapFactory.decodeFile(path, options))
     }

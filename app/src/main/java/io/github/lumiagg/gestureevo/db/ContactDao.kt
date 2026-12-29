@@ -12,6 +12,12 @@ interface ContactDao {
     @Query("SELECT * FROM ContactModel ORDER BY `pinyinFK` ASC")
     suspend fun getAll(): List<ContactModel>
 
+    @Query("SELECT id, contactId, phoneNumber FROM ContactModel ORDER BY pinyinFK, id")
+    suspend fun phoneRows(): List<ContactPhoneRow>
+
+    @Query("SELECT * FROM ContactModel WHERE id IN (:ids) ORDER BY pinyinFK, id")
+    suspend fun findByPhoneRowIds(ids: List<Int>): List<ContactModel>
+
     @Query("SELECT * FROM ContactModel WHERE state & :state = :state and (state & :excludeState) = 0 ORDER BY `pinyinFK` ASC")
     suspend fun getAll(state: Int, excludeState: Int = 0): List<ContactModel>
 

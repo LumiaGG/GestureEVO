@@ -54,12 +54,14 @@ object RecentAppsRecorder {
     // Retrieves the most recently used applications.
     suspend fun getRecentApps(
         count: Int,
-        excludeState: Int = APPModel.FLAG_HOME or APPModel.FLAG_RECENT_APPS_DISABLE
+        excludeState: Int = APPModel.FLAG_HOME or APPModel.FLAG_RECENT_APPS_DISABLE,
+        onlyUsedAndInstalled: Boolean = false,
     ): List<APPModel> {
         return getAPPDao().oderByLastUsageTime(
             state = APPModel.FLAG_LAUNCHER,
             excludeState = excludeState,
-            limit = count
+            limit = count,
+            onlyUsedAndInstalled = onlyUsedAndInstalled,
         )
     }
 }

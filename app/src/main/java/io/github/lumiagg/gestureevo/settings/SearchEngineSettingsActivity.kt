@@ -1,10 +1,16 @@
 package io.github.lumiagg.gestureevo.settings
 
+import android.Manifest
 import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import android.view.View
+import android.widget.CompoundButton
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -21,19 +27,37 @@ import io.github.lumiagg.gestureevo.db.HiddenSearchResultModel
 import io.github.lumiagg.gestureevo.db.getHiddenSearchResultDao
 import io.github.lumiagg.gestureevo.search.ContactSearchHelper
 import io.github.lumiagg.gestureevo.search.QuickSearchActivity
+import io.github.lumiagg.gestureevo.search.SearchBottomBarData
+import io.github.lumiagg.gestureevo.search.SearchBottomBarGridSize
+import io.github.lumiagg.gestureevo.search.SearchBottomBarGroup
+import io.github.lumiagg.gestureevo.search.SearchBottomBarPreferences
 import io.github.lumiagg.gestureevo.search.config.EngineType
 import io.github.lumiagg.gestureevo.search.config.SearchEngine
 import io.github.lumiagg.gestureevo.search.config.SearchEngineDataManager
+import io.github.lumiagg.gestureevo.search.gridSize
 import io.github.lumiagg.gestureevo.search.setEngineIcon
 import io.github.lumiagg.gestureevo.search.typeLabelRes
+import io.github.lumiagg.gestureevo.settings.ui.BottomBarPreviewPin
+import io.github.lumiagg.gestureevo.settings.ui.SearchBottomBarPinPicker
+import io.github.lumiagg.gestureevo.settings.ui.resolvePreviewPins
 import io.github.lumiagg.gestureevo.utils.icon.IconHelper
+import io.github.lumiagg.gestureevo.utils.observeKey
 import io.github.lumiagg.gestureevo.utils.readKey
 import io.github.lumiagg.gestureevo.utils.saveKey
 import io.github.lumiagg.gestureevo.utils.settingsStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 
 class SearchEngineSettingsActivity : AppCompatActivity() {
     private lateinit var binding: ActivitySearchEngineSettingsBinding
@@ -42,9 +66,30 @@ class SearchEngineSettingsActivity : AppCompatActivity() {
     private var engineColumnCount = 5
     private var engineRowCount = 1 // Default row count
     private var showImageBadge = true
+    private val contactsEnabled = MutableStateFlow(false)
+    private val contactsPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) setContactSearchEnabled(true)
+    }
+    private val bottomBarGroup = MutableStateFlow(SearchBottomBarGroup.PINNED_APPS)
+    private val bottomBarPreviewRefresh = MutableStateFlow(0)
+    private val requestBottomBarContacts =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted && bottomBarGroup.value == SearchBottomBarGroup.CONTACTS) {
+                bottomBarPreviewRefresh.value++
+                lifecycleScope.launch {
+                    val group = SearchBottomBarGroup.CONTACTS
+                    val keys = SearchBottomBarPreferences.observeKeys(this@SearchEngineSettingsActivity, group).first()
+                    showBottomBarPicker(group, keys)
+                }
+            } else if (!granted) {
+                Toast.makeText(this, R.string.search_bottom_bar_contact_permission, Toast.LENGTH_SHORT).show()
+            }
+        }
 
     companion object {
         const val KEY_ENGINE_SHOW_LABEL = "engine_show_label"
+        const val KEY_SHOW_ENGINE_BAR = "search_show_engine_bar"
+        const val KEY_LONG_PRESS_APP_FREEZE = "search_long_press_app_freeze"
         const val KEY_ROW_COUNT = "engine_row_count"
         const val KEY_COLUMN_COUNT = "engine_column_count"
         const val KEY_BOTTOM_INPUT_LAYOUT = "search_bottom_input_layout"
@@ -63,6 +108,7 @@ class SearchEngineSettingsActivity : AppCompatActivity() {
         const val MAX_ROW_COUNT = 5
         const val MIN_COLUMN_COUNT = 2
         const val MAX_COLUMN_COUNT = 8
+        private const val STATE_BOTTOM_BAR_GROUP = "bottom_bar_group"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,15 +116,25 @@ class SearchEngineSettingsActivity : AppCompatActivity() {
         binding = ActivitySearchEngineSettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        savedInstanceState?.getString(STATE_BOTTOM_BAR_GROUP)?.let { name ->
+            SearchBottomBarGroup.entries.find { it.name == name }?.let { bottomBarGroup.value = it }
+        }
         setupToolbar()
         setupDisplayControls()
+        setupBottomBarControls()
         setupFunctionControls()
+        setupContactSearch()
         setupDefaultSearchPageControl()
         setupButtons()
         setupRecyclerView()
         setupHiddenResults()
         loadSearchEngines()
         SettingsSearchNavigator.focusAnchorIfNeeded(binding.root, intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_BOTTOM_BAR_GROUP, bottomBarGroup.value.name)
     }
 
     override fun onResume() {
@@ -96,6 +152,11 @@ class SearchEngineSettingsActivity : AppCompatActivity() {
     }
 
     private fun setupDisplayControls() = lifecycleScope.launch {
+        bindBottomBarSwitch(
+            binding.searchEngineBarSwitch,
+            KEY_SHOW_ENGINE_BAR,
+            settingsStore.readKey(KEY_SHOW_ENGINE_BAR, true)
+        )
         binding.engineLabelVisbilitySwitch.isChecked =
             settingsStore.readKey(KEY_ENGINE_SHOW_LABEL, true)
         binding.engineLabelVisbilitySwitch.setOnCheckedChangeListener { _, isChecked ->
@@ -194,6 +255,173 @@ class SearchEngineSettingsActivity : AppCompatActivity() {
         QuickSearchActivity.start(this, previewSortMode = true)
     }
 
+    private fun setupBottomBarControls() {
+        val groups = SearchBottomBarGroup.entries
+        val groupNames = groups.map { getString(it.labelRes()) }.toTypedArray()
+        binding.bottomBarGroupRow.setOnClickListener {
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.search_bottom_bar_group)
+                .setSingleChoiceItems(groupNames, bottomBarGroup.value.ordinal) { dialog, index ->
+                    val group = groups[index]
+                    if (group != bottomBarGroup.value) {
+                        binding.bottomBarPinsPreview.isVisible = false
+                        bottomBarGroup.value = group
+                    }
+                    dialog.dismiss()
+                }
+                .show()
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                bottomBarGroup.collectLatest { group ->
+                    try {
+                        observeBottomBarGroup(group)
+                    } finally {
+                        binding.bottomBarPinsPreview.clear()
+                    }
+                }
+            }
+        }
+    }
+
+    private data class GroupOptions(
+        val grid: SearchBottomBarGridSize,
+        val visible: Boolean,
+        val labels: Boolean,
+        val freeze: Boolean
+    )
+
+    private suspend fun observeBottomBarGroup(group: SearchBottomBarGroup) = coroutineScope {
+        val pins = MutableStateFlow<List<BottomBarPreviewPin>?>(null)
+        if (group != SearchBottomBarGroup.RECENT_APPS) launch {
+            SearchBottomBarPreferences.observeKeys(applicationContext, group)
+                .distinctUntilChanged()
+                .combine(bottomBarPreviewRefresh) { keys, _ -> keys }
+                .collectLatest { keys ->
+                    val resolved = resolvePreviewPins(keys, pins.value.orEmpty()) { missing ->
+                        SearchBottomBarData.loadPinned(applicationContext, group, missing)
+                    }
+                    pins.value = if (group == SearchBottomBarGroup.CONTACTS &&
+                        !ContactSearchHelper.hasContactPermission(applicationContext)
+                    ) keys.map { BottomBarPreviewPin(it, null) } else resolved
+                }
+        }
+        val options = settingsStore.data.map { preferences ->
+            GroupOptions(
+                group.gridSize(preferences),
+                preferences.readKey(group.visibilityKey, group.defaultVisible),
+                preferences.readKey(group.labelsKey, group.defaultLabels),
+                preferences.readKey(KEY_LONG_PRESS_APP_FREEZE, false)
+            )
+        }.distinctUntilChanged()
+        combine(options, pins) { display, items -> display to items }.collect { (display, items) ->
+            bindBottomBarGroup(group, display)
+            if (items != null) bindBottomBarPreview(group, items, display.labels, display.grid)
+        }
+    }
+
+    private fun bindBottomBarGroup(
+        group: SearchBottomBarGroup,
+        options: GroupOptions,
+    ) {
+        val gridSize = options.grid
+        binding.bottomBarGroupName.setText(group.labelRes())
+        bindBottomBarSwitch(binding.bottomBarLongPressAppFreezeSwitch, KEY_LONG_PRESS_APP_FREEZE, options.freeze)
+        bindBottomBarSwitch(binding.bottomBarGroupSwitch, group.visibilityKey, options.visible)
+        bindBottomBarSwitch(binding.bottomBarLabelsSwitch, group.labelsKey, options.labels)
+
+        binding.bottomBarRowsCount.text = getString(R.string.display_integer, gridSize.rows)
+        binding.bottomBarRowsRow.setOnClickListener {
+            showBottomBarGridChooser(
+                R.string.search_bottom_bar_rows, group.rowsKey, SearchBottomBarGridSize.ROWS, gridSize.rows,
+            )
+        }
+        binding.bottomBarColumnsCount.text = getString(R.string.display_integer, gridSize.columns)
+        binding.bottomBarColumnsRow.setOnClickListener {
+            showBottomBarGridChooser(
+                R.string.search_bottom_bar_columns, group.columnsKey, SearchBottomBarGridSize.COLUMNS, gridSize.columns,
+            )
+        }
+        if (group == SearchBottomBarGroup.RECENT_APPS) {
+            binding.bottomBarPinsPreview.isVisible = false
+        }
+    }
+
+    private fun bindBottomBarSwitch(switch: CompoundButton, key: String, checked: Boolean) {
+        switch.setOnCheckedChangeListener(null)
+        switch.isChecked = checked
+        switch.setOnCheckedChangeListener { _, isChecked ->
+            lifecycleScope.launch { settingsStore.saveKey(key, isChecked) }
+        }
+    }
+
+    private fun showBottomBarGridChooser(@StringRes title: Int, key: String, range: IntRange, current: Int) {
+        val options = range.map { getString(R.string.display_integer, it) }.toTypedArray()
+        MaterialAlertDialogBuilder(this)
+            .setTitle(title)
+            .setSingleChoiceItems(options, current - range.first) { dialog, index ->
+                lifecycleScope.launch { settingsStore.saveKey(key, range.first + index) }
+                dialog.dismiss()
+            }
+            .show()
+    }
+
+    private fun SearchBottomBarGroup.labelRes(): Int = when (this) {
+        SearchBottomBarGroup.CONTACTS -> R.string.search_bottom_bar_contacts
+        SearchBottomBarGroup.SHORTCUTS -> R.string.search_bottom_bar_shortcuts
+        SearchBottomBarGroup.RECENT_APPS -> R.string.search_bottom_bar_recents
+        SearchBottomBarGroup.PINNED_APPS -> R.string.search_bottom_bar_apps
+    }
+
+    private fun bindBottomBarPreview(
+        group: SearchBottomBarGroup,
+        pins: List<BottomBarPreviewPin>,
+        showLabels: Boolean,
+        gridSize: SearchBottomBarGridSize,
+    ) {
+        binding.bottomBarPinsPreview.render(
+            group = group,
+            pins = pins,
+            showLabels = showLabels,
+            gridSize = gridSize,
+            onAdd = { showBottomBarPicker(group, pins.map { it.key }) },
+            onRemove = { key ->
+                updateBottomBarPins(group) { SearchBottomBarPreferences.setPinned(applicationContext, group, key, false) }
+            },
+            onReorder = { original, reordered ->
+                updateBottomBarPins(group) {
+                    SearchBottomBarPreferences.reorderPins(applicationContext, group, original, reordered)
+                }
+            },
+        )
+        binding.bottomBarPinsPreview.isVisible = true
+    }
+
+    private fun showBottomBarPicker(group: SearchBottomBarGroup, keys: List<String>) {
+        if (group == SearchBottomBarGroup.CONTACTS && !ContactSearchHelper.hasContactPermission(this)) {
+            requestBottomBarContacts.launch(Manifest.permission.READ_CONTACTS)
+            return
+        }
+        SearchBottomBarPinPicker(this, group, keys.toSet()) { key ->
+            updateBottomBarPins(group) { SearchBottomBarPreferences.setPinned(applicationContext, group, key, true) }
+        }.show()
+    }
+
+    private fun updateBottomBarPins(group: SearchBottomBarGroup, update: suspend () -> Unit) {
+        lifecycleScope.launch {
+            try {
+                // Finish a confirmed edit even if the user immediately leaves settings.
+                withContext(NonCancellable) { update() }
+            } catch (e: IOException) {
+                Log.w("SearchEngineSettings", "Failed to update bottom bar pins", e)
+                if (isFinishing || isDestroyed) return@launch
+                binding.bottomBarPinsPreview.resetPendingOrder(group)
+                Toast.makeText(this@SearchEngineSettingsActivity, R.string.search_bottom_bar_update_failed, Toast.LENGTH_SHORT)
+                    .show()
+            }
+        }
+    }
+
     private fun setupFunctionControls() = lifecycleScope.launch {
         binding.searchClipboardContentSwitch.isChecked =
             settingsStore.readKey(KEY_SHOW_CLIPBOARD_CONTENT, true)
@@ -208,22 +436,6 @@ class SearchEngineSettingsActivity : AppCompatActivity() {
         binding.searchHistorySwitch.setOnCheckedChangeListener { _, isChecked ->
             lifecycleScope.launch {
                 settingsStore.saveKey(KEY_SEARCH_HISTORY, isChecked)
-            }
-        }
-
-        binding.searchContactSwitch.isChecked = (settingsStore.readKey(KEY_SEARCH_CONTACT, false) &&
-                ContactSearchHelper.hasContactPermission(applicationContext))
-        binding.searchContactSwitch.setOnCheckedChangeListener { _, isChecked ->
-            lifecycleScope.launch {
-                if (isChecked && !ContactSearchHelper.hasContactPermission(applicationContext)) {
-                    requestPermissions(arrayOf(android.Manifest.permission.READ_CONTACTS), 1)
-                    binding.searchContactSwitch.isChecked = false
-                } else {
-                    settingsStore.saveKey(KEY_SEARCH_CONTACT, isChecked)
-                }
-                if (isChecked) {
-                    ContactSearchHelper.syncContactsToDatabase(applicationContext, force = true)
-                }
             }
         }
 
@@ -257,6 +469,39 @@ class SearchEngineSettingsActivity : AppCompatActivity() {
             lifecycleScope.launch {
                 settingsStore.saveKey(KEY_KEEP_LAST_SEARCH_RESULT, isChecked)
             }
+        }
+    }
+
+    private fun setupContactSearch() = lifecycleScope.launch {
+        repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            settingsStore.observeKey(KEY_SEARCH_CONTACT, false).distinctUntilChanged().collect { requested ->
+                val enabled = requested && ContactSearchHelper.hasContactPermission(applicationContext)
+                contactsEnabled.value = enabled
+                bindContactSwitch(enabled)
+                if (requested && !enabled) ContactSearchHelper.clearUnavailableContacts(applicationContext)
+            }
+        }
+    }
+
+    private fun bindContactSwitch(enabled: Boolean) {
+        binding.searchContactSwitch.setOnCheckedChangeListener(null)
+        binding.searchContactSwitch.isChecked = enabled
+        binding.searchContactSwitch.setOnCheckedChangeListener { _, checked ->
+            if (checked && !ContactSearchHelper.hasContactPermission(this)) {
+                bindContactSwitch(false)
+                contactsPermission.launch(Manifest.permission.READ_CONTACTS)
+            } else {
+                setContactSearchEnabled(checked)
+            }
+        }
+    }
+
+    private fun setContactSearchEnabled(enabled: Boolean) = lifecycleScope.launch {
+        settingsStore.saveKey(KEY_SEARCH_CONTACT, enabled)
+        if (enabled) {
+            ContactSearchHelper.syncContactsToDatabase(applicationContext, force = true)
+        } else {
+            ContactSearchHelper.clearUnavailableContacts(applicationContext)
         }
     }
 
@@ -395,7 +640,10 @@ class SearchEngineSettingsActivity : AppCompatActivity() {
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                getHiddenSearchResultDao().observeAll().collect { results ->
+                combine(contactsEnabled, getHiddenSearchResultDao().observeAll()) { enabled, records ->
+                    if (enabled && ContactSearchHelper.hasContactPermission(applicationContext)) records
+                    else records.filterNot { it.resultKey.startsWith("contact:") }
+                }.collect { results ->
                     binding.hiddenResultRecycler.models = results
                     binding.hiddenResultsEmpty.visibility = if (results.isEmpty()) View.VISIBLE else View.GONE
                 }

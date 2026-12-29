@@ -35,6 +35,7 @@ import io.github.lumiagg.gestureevo.gesture.ui.ActionView
 import io.github.lumiagg.gestureevo.gesture.ui.ActionView.ModelItem
 import io.github.lumiagg.gestureevo.gesture.ui.GestureTypeEvent
 import io.github.lumiagg.gestureevo.gesture.ui.MainActionView
+import io.github.lumiagg.gestureevo.gesture.ui.WheelTouch
 import io.github.lumiagg.gestureevo.notification.NotificationService
 import io.github.lumiagg.gestureevo.search.QuickSearchActivity
 import io.github.lumiagg.gestureevo.settings.ActionViewSettingsActivity.Companion.KEY_MAIN_SHOW_ANIM
@@ -234,6 +235,7 @@ internal class GestureMainFloating(
             }
 
             override fun onShowSubView(modelItem: ModelItem) {
+                val touch = actionView.wheelTouch.takeIf { actionView.workMode == ActionView.WorkMode.ACTIVE }
                 context.launch(Dispatchers.IO) {
                     var tag = modelItem.model.subActionListTag
                     if (tag == null && actionView.subActionView.workMode == ActionView.WorkMode.CONFIG_SUB) {
@@ -253,6 +255,9 @@ internal class GestureMainFloating(
                     }
                     actionView.subActionView.resetConfig(context, actionView.config)
                     withContext(Dispatchers.Main) {
+                        if (touch != null && (touch !== actionView.wheelTouch || !touch.isActive)) {
+                            return@withContext
+                        }
                         actionView.prepareSubActionViewForDisplay()
                         actionView.subActionView.setModeList(tag, itemList ?: ArrayList())
                         actionView.subActionView.showSpread(
@@ -358,13 +363,15 @@ internal class GestureMainFloating(
         downY: Float,
         triggerConfig: FreeTriggerConfig,
         isMirror: Boolean,
-        gestureType: GestureTypeEvent
+        gestureType: GestureTypeEvent,
+        wheelTouch: WheelTouch,
     ) {
         sourceTriggerTag = triggerConfig.tag
         showActionViewInternal(
             tag = tag,
             selectedIconY = downY,
-            gestureType = gestureType
+            gestureType = gestureType,
+            touch = wheelTouch
         ) {
             if (triggerConfig.quadrantValue == 0) {
                 relayoutActionViewQuadrant(downX, downY)
@@ -507,14 +514,11 @@ internal class GestureMainFloating(
         tag: String,
         selectedIconY: Float,
         gestureType: GestureTypeEvent? = null,
+        touch: WheelTouch? = null,
         relayout: (showHintIcon: Boolean) -> Unit
     ) {
-        withContext(Dispatchers.Main) {
-            ensureAttached()
-        }
         reloadItemData(tag, force = false)
         val canHandoff = sideAppIndexHandoff != null && hasSideAppIndexAction()
-        withContext(Dispatchers.Main) { actionView.capturesNativeWheelTouch = canHandoff }
         updateRecentAppsIcon()
         val showAnim = context.settingsStore.readKey(KEY_MAIN_SHOW_ANIM, true)
         val showHintIcon = context.settingsStore.readKey(KEY_SELECTED_HINT_ICON, true)
@@ -522,14 +526,19 @@ internal class GestureMainFloating(
         val disableAllWheelVibrate =
             context.settingsStore.readKey(KEY_DISABLE_ALL_WHEEL_VIBRATE, false)
 
-        actionView.disableAllWheelVibrate = disableAllWheelVibrate
-        actionView.subActionView.disableAllWheelVibrate = disableAllWheelVibrate
-        if (showVibrate) {
-            VibratorUtils.vibrator(context, true)
-        }
-        actionView.show(showAnim = showAnim, gestureType = gestureType) {
-            actionView.relayoutSelectedIcon(selectedIconY, enable = showHintIcon)
-            relayout(showHintIcon)
+        withContext(Dispatchers.Main) {
+            if (touch != null && !touch.canShow(actionView.wheelTouch)) return@withContext
+            ensureAttached()
+            actionView.capturesNativeWheelTouch = canHandoff
+            actionView.disableAllWheelVibrate = disableAllWheelVibrate
+            actionView.subActionView.disableAllWheelVibrate = disableAllWheelVibrate
+            if (showVibrate) {
+                VibratorUtils.vibrator(context, true)
+            }
+            actionView.show(showAnim = showAnim, gestureType = gestureType, touch = touch) {
+                actionView.relayoutSelectedIcon(selectedIconY, enable = showHintIcon)
+                relayout(showHintIcon)
+            }
         }
     }
 

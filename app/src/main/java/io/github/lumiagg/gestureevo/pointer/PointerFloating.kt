@@ -110,6 +110,8 @@ class PointerFloating(
     private var pointerVisibleRequested = false
     private var hoverMenuEnabled = false
     private var topEdgePanelsEnabled = false
+    private val colorPicker = PointerColorPicker(context)
+    private var menuColorAnchor: Point? = null
     var captureLinks: suspend () -> List<LinkRegion> = { emptyList() }
     private val hoverMenu by lazy {
         PointerHoverMenuController(context, pointerFloatingView, { captureLinks() }, { anchor ->
@@ -129,23 +131,32 @@ class PointerFloating(
             pointerManger.previewMenuSelection(anchor)
         }, isCoordinateSpaceCurrent = {
             pointerManger.isMenuCoordinateSpaceCurrent()
+        }, onPickColor = { point ->
+            menuColorAnchor = point
         })
     }
     val isHoverInteractionActive: Boolean get() = hoverMenuEnabled && hoverMenu.ownsInteraction
 
     fun onWindowEvent(event: AccessibilityEvent) {
+        colorPicker.onWindowEvent(event)
         if (hoverMenuEnabled && hoverMenu.onWindowEvent(event) && pointerManger.isDragMode) {
             pointerManger.exitDragMode()
         }
     }
 
     fun cancelHoverInteraction() {
+        colorPicker.cancel()
         if (hoverMenuEnabled) {
             hoverMenu.cancel()
             if (pointerManger.isDragMode) pointerManger.exitDragMode()
         }
     }
     var triggerSide: String? = null
+
+    fun showColorPicker() {
+        if (enable) enable = false
+        colorPicker.show(pointerFloatingView)
+    }
 
     /** Pointer icon state for the link radar: screen-space center plus icon radius. */
     data class PointerSnapshot(val centerX: Float, val centerY: Float, val radiusPx: Float)
@@ -210,6 +221,7 @@ class PointerFloating(
     }
 
     fun refreshTheme() {
+        colorPicker.refreshTheme()
         if (hoverMenuEnabled) hoverMenu.refreshTheme()
         highlightRectView.setStrokeColor(pointerManger.getPointerColor())
         pointerManger.refreshTheme()
@@ -354,6 +366,7 @@ class PointerFloating(
         }
 
     fun show() = context.postOnMain {
+        colorPicker.cancel()
         pointerVisibleRequested = true
         ensureViewsAttached()
         updateTouchAreaConfig()
@@ -376,6 +389,7 @@ class PointerFloating(
     }
 
     fun hide() = context.postOnMain {
+        colorPicker.cancel()
         pointerVisibleRequested = false
         hoverMenu.reset()
         onPointerHidden?.invoke()
@@ -428,6 +442,7 @@ class PointerFloating(
     }
 
     fun destroy() = context.postOnMain {
+        colorPicker.cancel()
         pointerVisibleRequested = false
         hoverMenu.reset()
         onPointerHidden?.invoke()
@@ -722,6 +737,7 @@ class PointerFloating(
         }
 
         fun onTouchEvent(event: MotionEvent, fromTouchView: Boolean = false) {
+            if (colorPicker.active) return
             when (event.action and MotionEvent.ACTION_MASK) {
                 MotionEvent.ACTION_DOWN -> {
                     touchViewX = event.rawX
@@ -750,6 +766,10 @@ class PointerFloating(
                         moveTouchHandler.handleActionUp(event)
                     }
                     enable = false
+                    menuColorAnchor?.let { anchor ->
+                        menuColorAnchor = null
+                        colorPicker.show(pointerFloatingView, anchor)
+                    }
                 }
             }
         }

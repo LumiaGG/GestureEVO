@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.shape.ShapeAppearanceModel
 import io.github.lumiagg.gestureevo.R
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 import java.lang.reflect.Method
@@ -46,7 +47,7 @@ internal object CardRegionBlur {
         val group = card as? ViewGroup ?: return
         val radius = cornerRadius.coerceAtLeast(0f)
         val existing = findHost(card)
-        val unchanged = existing?.cornerRadius == radius
+        if (existing?.cornerRadius == radius && existing.blurDrawable != null && existing.isAttachedToWindow) return
         val host = existing ?: BlurHost(group, radius).also {
             card.setTag(R.id.cardRegionBlurHost, it)
         }
@@ -55,10 +56,8 @@ internal object CardRegionBlur {
         // An alpha saveLayer confines that hole to the offscreen card layer, so
         // blur only becomes visible when the card's fade finishes.
         card.forceHasOverlappingRendering(false)
-        if (unchanged && host.blurDrawable != null && host.isAttachedToWindow) return
         hosts.add(host)
-        if (host.parent == null) host.attachToCard()
-        if (host.isAttachedToWindow) bindDrawable(host)
+        if (host.parent == null) host.attachToCard() else if (host.isAttachedToWindow) bindDrawable(host)
     }
 
     private fun remove(card: View) {
@@ -89,11 +88,12 @@ internal object CardRegionBlur {
                 markDrawableBlocked()
                 return
             }
-            val corners = cornerRadii(card, host.cornerRadius)
+            val corners = host.geometry.corners(card, host.cornerRadius)
             val color = (card as? MaterialCardView)?.cardBackgroundColor?.defaultColor ?: 0
-            if (!sameBlur(host, corners, color)) {
+            val applied = host.appliedCorners
+            if (applied == null || host.appliedColor != color || !applied.contentEquals(corners)) {
                 configure(drawable, corners, color)
-                host.appliedCorners = corners.copyOf()
+                if (applied == null) host.appliedCorners = corners.copyOf() else corners.copyInto(applied)
                 host.appliedColor = color
             }
             if (host.background !== drawable) host.background = drawable
@@ -156,11 +156,6 @@ internal object CardRegionBlur {
         return alpha.coerceIn(0f, 1f)
     }
 
-    private fun sameBlur(host: BlurHost, corners: FloatArray, color: Int): Boolean {
-        val applied = host.appliedCorners ?: return false
-        return host.appliedColor == color && applied.contentEquals(corners)
-    }
-
     private fun configure(drawable: Drawable, corners: FloatArray, color: Int) {
         val type = drawable.javaClass
         val setRadius = setBlurRadiusMethod ?: type.getMethod(
@@ -181,25 +176,6 @@ internal object CardRegionBlur {
             Int::class.javaPrimitiveType,
         ).also { setColorMethod = it }
         setColor.invoke(drawable, color)
-    }
-
-    private fun cornerRadii(card: View, fallbackRadius: Float): FloatArray {
-        val materialCard = card as? MaterialCardView
-            ?: return FloatArray(4) { fallbackRadius }
-        val bounds = RectF(0f, 0f, card.width.toFloat(), card.height.toFloat())
-        val shape = materialCard.shapeAppearanceModel
-        val radii = floatArrayOf(
-            shape.topLeftCornerSize.getCornerSize(bounds),
-            shape.topRightCornerSize.getCornerSize(bounds),
-            shape.bottomLeftCornerSize.getCornerSize(bounds),
-            shape.bottomRightCornerSize.getCornerSize(bounds),
-        )
-        if (radii.all { it <= 0f }) {
-            val radius = materialCard.radius.coerceAtLeast(0f).takeIf { it > 0f }
-                ?: fallbackRadius
-            radii.fill(radius)
-        }
-        return radii
     }
 
     private fun installExemptions(): Boolean {
@@ -235,6 +211,7 @@ internal object CardRegionBlur {
         private val originalOverlappingRendering = card.getHasOverlappingRendering()
         private var released = false
         private var preDrawObserver: ViewTreeObserver? = null
+        val geometry = CardBlurGeometry()
         var blurDrawable: Drawable? = null
         var appliedCorners: FloatArray? = null
         var appliedColor: Int = Int.MIN_VALUE
@@ -247,8 +224,7 @@ internal object CardRegionBlur {
         }
         private val preDrawListener = ViewTreeObserver.OnPreDrawListener {
             placeToParent()
-            // onSizeChanged may already have restored our size. Binding must
-            // not depend on placeToParent reporting a change.
+            // An ancestor's visibility or alpha can change without a layout.
             bindDrawable(this)
             true
         }
@@ -314,14 +290,44 @@ internal object CardRegionBlur {
             super.onDetachedFromWindow()
         }
 
-        private fun placeToParent(): Boolean {
-            val parentView = parent as? View ?: return false
-            if (parentView.width <= 0 || parentView.height <= 0) return false
+        private fun placeToParent() {
+            val parentView = parent as? View ?: return
+            if (parentView.width <= 0 || parentView.height <= 0) return
             if (left == 0 && top == 0 && width == parentView.width && height == parentView.height) {
-                return false
+                return
             }
             layout(0, 0, parentView.width, parentView.height)
-            return true
         }
+    }
+}
+
+/** Per-host scratch space. Relative corners depend on the card's current bounds. */
+internal class CardBlurGeometry {
+    private val bounds = RectF()
+    private val radii = FloatArray(4)
+    private var lastShape: ShapeAppearanceModel? = null
+    private var lastFallback = Float.NaN
+
+    fun corners(card: View, fallback: Float): FloatArray {
+        val material = card as? MaterialCardView
+        val shape = material?.shapeAppearanceModel
+        val width = card.width.toFloat()
+        val height = card.height.toFloat()
+        if (lastShape === shape && bounds.right == width && bounds.bottom == height && lastFallback == fallback) {
+            return radii
+        }
+        bounds.set(0f, 0f, width, height)
+        if (shape == null) {
+            radii.fill(fallback)
+        } else {
+            radii[0] = shape.topLeftCornerSize.getCornerSize(bounds)
+            radii[1] = shape.topRightCornerSize.getCornerSize(bounds)
+            radii[2] = shape.bottomLeftCornerSize.getCornerSize(bounds)
+            radii[3] = shape.bottomRightCornerSize.getCornerSize(bounds)
+            if (radii.all { it <= 0f }) radii.fill(material.radius.takeIf { it > 0f } ?: fallback)
+        }
+        lastShape = shape
+        lastFallback = fallback
+        return radii
     }
 }

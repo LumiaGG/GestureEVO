@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.PersistableBundle
 import android.util.Log
 import androidx.annotation.MainThread
 import androidx.core.content.FileProvider
@@ -40,9 +41,19 @@ object ClipboardUtils {
      * @param text The text to copy
      */
     fun copyText(context: Context, text: String) {
-        val clipboard = clipboard(context) ?: return
+        copyText(context, text, sensitive = false)
+    }
+
+    internal fun copyText(context: Context, text: String, sensitive: Boolean): Boolean {
+        val clipboard = clipboard(context) ?: return false
         val clip = ClipData.newPlainText("text", text)
+        if (sensitive) {
+            clip.description.extras = PersistableBundle().apply {
+                putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+            }
+        }
         clipboard.setPrimaryClip(clip)
+        return true
     }
 
     /**
