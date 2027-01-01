@@ -16,7 +16,7 @@ public final class EvdevTouchParserTest {
     public void currentFrameAxesSurviveLaterTrackingAndButtonEdges() {
         List<Frame> frames = new ArrayList<>();
         List<Integer> widths = new ArrayList<>();
-        EvdevTouchParser parser = new EvdevTouchParser((action, x, y, major, minor, widthMajor) -> {
+        EvdevTouchParser parser = new EvdevTouchParser((action, x, y, major, minor, widthMajor, pressure, pointers) -> {
             frames.add(new Frame(action, x, y, major, minor));
             widths.add(widthMajor);
         });
@@ -37,7 +37,7 @@ public final class EvdevTouchParserTest {
     @Test
     public void emitsStableDownMoveAndUp() {
         List<Frame> frames = new ArrayList<>();
-        EvdevTouchParser parser = new EvdevTouchParser((action, x, y, major, minor, widthMajor) ->
+        EvdevTouchParser parser = new EvdevTouchParser((action, x, y, major, minor, widthMajor, pressure, pointers) ->
                 frames.add(new Frame(action, x, y, major, minor)));
 
         pointerDown(parser, 0, 42, 10, 20, 18, 9);
@@ -58,7 +58,7 @@ public final class EvdevTouchParserTest {
     @Test
     public void secondPointerDuringGestureIsIgnoredAndPrimaryKeepsTracking() {
         List<Frame> frames = new ArrayList<>();
-        EvdevTouchParser parser = new EvdevTouchParser((a, x, y, major, minor, width) ->
+        EvdevTouchParser parser = new EvdevTouchParser((a, x, y, major, minor, width, pressure, pointers) ->
                 frames.add(new Frame(a, x, y, major, minor)));
 
         pointerDown(parser, 0, 42, 10, 20);
@@ -88,7 +88,7 @@ public final class EvdevTouchParserTest {
     @Test
     public void gestureStartingWithTwoPointersIsIgnoredUntilEverySlotEnds() {
         List<Frame> frames = new ArrayList<>();
-        EvdevTouchParser parser = new EvdevTouchParser((a, x, y, major, minor, width) ->
+        EvdevTouchParser parser = new EvdevTouchParser((a, x, y, major, minor, width, pressure, pointers) ->
                 frames.add(new Frame(a, x, y, major, minor)));
 
         // Both contacts reported before the first SYN: a gesture that starts multi-touch stays ignored.
@@ -115,7 +115,7 @@ public final class EvdevTouchParserTest {
     @Test
     public void missingNewAxisDoesNotReusePreviousContactsPosition() {
         List<Frame> frames = new ArrayList<>();
-        EvdevTouchParser parser = new EvdevTouchParser((a, x, y, major, minor, width) -> frames.add(new Frame(a, x, y, major, minor)));
+        EvdevTouchParser parser = new EvdevTouchParser((a, x, y, major, minor, width, pressure, pointers) -> frames.add(new Frame(a, x, y, major, minor)));
         pointerDown(parser, 0, 1, 10, 20);
         pointerUp(parser, 0);
         parser.consume(EvdevTouchParser.EV_ABS, EvdevTouchParser.ABS_MT_TRACKING_ID, 2);
@@ -131,7 +131,7 @@ public final class EvdevTouchParserTest {
     @Test
     public void releaseUsesCoordinatesFromTheFinalInputFrame() {
         List<Frame> frames = new ArrayList<>();
-        EvdevTouchParser parser = new EvdevTouchParser((a, x, y, major, minor, width) ->
+        EvdevTouchParser parser = new EvdevTouchParser((a, x, y, major, minor, width, pressure, pointers) ->
                 frames.add(new Frame(a, x, y, major, minor)));
         pointerDown(parser, 0, 1, 10, 20);
         parser.consume(EvdevTouchParser.EV_ABS, EvdevTouchParser.ABS_MT_POSITION_X, 60);
@@ -140,6 +140,38 @@ public final class EvdevTouchParserTest {
         assertEquals(Arrays.asList(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), actions(frames));
         assertEquals(60f, frames.get(1).x, 0f);
         assertEquals(70f, frames.get(1).y, 0f);
+    }
+
+@Test
+    public void pressureChangeEmitsMoveAndSecondaryContactRaisesPointerCount() {
+        List<Integer> actions = new ArrayList<>();
+        List<Integer> pressures = new ArrayList<>();
+        List<Integer> pointers = new ArrayList<>();
+        EvdevTouchParser parser = new EvdevTouchParser(
+                (action, x, y, major, minor, width, pressure, pointerCount) -> {
+                    actions.add(action);
+                    pressures.add(pressure);
+                    pointers.add(pointerCount);
+                });
+        parser.consume(EvdevTouchParser.EV_ABS, EvdevTouchParser.ABS_MT_SLOT, 0);
+        parser.consume(EvdevTouchParser.EV_ABS, EvdevTouchParser.ABS_MT_TRACKING_ID, 1);
+        parser.consume(EvdevTouchParser.EV_ABS, EvdevTouchParser.ABS_MT_POSITION_X, 10);
+        parser.consume(EvdevTouchParser.EV_ABS, EvdevTouchParser.ABS_MT_POSITION_Y, 20);
+        parser.consume(EvdevTouchParser.EV_ABS, EvdevTouchParser.ABS_MT_PRESSURE, 30);
+        parser.consume(EvdevTouchParser.EV_SYN, EvdevTouchParser.SYN_REPORT, 0);
+
+        pointerDown(parser, 1, 2, 80, 90);
+        parser.consume(EvdevTouchParser.EV_ABS, EvdevTouchParser.ABS_MT_SLOT, 0);
+        parser.consume(EvdevTouchParser.EV_ABS, EvdevTouchParser.ABS_MT_PRESSURE, 45);
+        parser.consume(EvdevTouchParser.EV_SYN, EvdevTouchParser.SYN_REPORT, 0);
+        pointerUp(parser, 0);
+
+        assertEquals(Arrays.asList(
+                MotionEvent.ACTION_DOWN,
+                MotionEvent.ACTION_MOVE,
+                MotionEvent.ACTION_UP), actions);
+        assertEquals(Arrays.asList(30, 45, 45), pressures);
+        assertEquals(Arrays.asList(1, 2, 0), pointers);
     }
 
     private static List<Integer> actions(List<Frame> frames) {
