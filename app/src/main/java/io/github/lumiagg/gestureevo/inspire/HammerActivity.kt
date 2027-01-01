@@ -29,16 +29,21 @@ import androidx.lifecycle.lifecycleScope
 import io.github.lumiagg.gestureevo.R
 import io.github.lumiagg.gestureevo.gesture.EventBusManager
 import io.github.lumiagg.gestureevo.gesture.InspireEvent
+import io.github.lumiagg.gestureevo.gesture.GestureService
 import io.github.lumiagg.gestureevo.inspire.hammer.BoomAnimator
 import io.github.lumiagg.gestureevo.inspire.hammer.BoomChipPage
 import io.github.lumiagg.gestureevo.inspire.hammer.HammerOcrLoader
 import io.github.lumiagg.gestureevo.inspire.hammer.HammerSession
 import io.github.lumiagg.gestureevo.inspire.hammer.runSuspendCatching
 import io.github.lumiagg.gestureevo.utils.TransparentActivityLauncher
+import io.github.lumiagg.gestureevo.utils.CurrentPackageProvider
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Smartisan-style exploded-text screen.
@@ -381,6 +386,11 @@ class HammerActivity : AppCompatActivity() {
         val token = ++reboomToken
         val ripple = ensureReboomRipple()
         val origin = rippleOrigin()
+        // Accessibility never takes a screenshot (it is the fast path). The first OCR
+        // request for such a round therefore has to capture the screen itself, after the
+        // sheet has faded out and before the ripple appears, so neither ends up in the crop.
+        val needsCapture = runOcr && !HammerSession.hasScreenshot()
+        val hidden = CompletableDeferred<Unit>()
 
         sheet.animate().cancel()
         sheet.animate()
@@ -390,14 +400,32 @@ class HammerActivity : AppCompatActivity() {
             .setDuration(REBOOM_HIDE_MS)
             .setInterpolator(DecelerateInterpolator())
             .withEndAction {
+                hidden.complete(Unit)
                 if (token != reboomToken) return@withEndAction
                 sheet.visibility = View.INVISIBLE
-                ripple.alpha = 1f
-                ripple.startRepeating(origin.x.toFloat(), origin.y.toFloat())
+                if (!needsCapture) {
+                    ripple.alpha = 1f
+                    ripple.startRepeating(origin.x.toFloat(), origin.y.toFloat())
+                }
             }
             .start()
 
         lifecycleScope.launch {
+            if (needsCapture) {
+                val hiddenInTime = withTimeoutOrNull(REBOOM_HIDE_WAIT_MS) {
+                    hidden.await()
+                    true
+                } ?: false
+                if (token != reboomToken) return@launch
+                if (!hiddenInTime) sheet.visibility = View.INVISIBLE
+                // Let the compositor present the sheet-less frame before reading the screen.
+                delay(REBOOM_CAPTURE_SETTLE_MS)
+                if (token != reboomToken) return@launch
+                captureOcrScreenshot()
+                if (token != reboomToken) return@launch
+                ripple.alpha = 1f
+                ripple.startRepeating(origin.x.toFloat(), origin.y.toFloat())
+            }
             val words = when {
                 next != null -> next
                 runOcr -> withContext(Dispatchers.Default) {
@@ -429,6 +457,16 @@ class HammerActivity : AppCompatActivity() {
             HammerSession.wordsSource = nextSource
             showWords(words, reboomToken = token)
         }
+    }
+
+    /** Grabs the screen while the sheet is hidden; used when the first source was accessibility. */
+    private suspend fun captureOcrScreenshot() {
+        if (HammerSession.hasScreenshot()) return
+        val service = CurrentPackageProvider.accessibilityService() as? GestureService ?: return
+        val rect = HammerSession.dragRect ?: return
+        val shot = runSuspendCatching { service.takeManagedScreenshot() }.getOrNull() ?: return
+        val cropped = shot.use { it.cropByRect(rect) } ?: return
+        HammerSession.replaceScreenshot(cropped)
     }
 
     /** 取词失败时把面板原样放回来，并把涟漪收干净。 */
@@ -811,5 +849,9 @@ class HammerActivity : AppCompatActivity() {
 
         /** 面板退场的时长。短一点，让「点下去有反应」来得干脆。 */
         private const val REBOOM_HIDE_MS = 120L
+        /** How long OCR waits for the hide animation before forcing the sheet invisible. */
+        private const val REBOOM_HIDE_WAIT_MS = 800L
+        /** Extra frames so the sheet is really gone from the display before the screenshot. */
+        private const val REBOOM_CAPTURE_SETTLE_MS = 64L
     }
 }

@@ -65,6 +65,10 @@ object HammerSession {
     @Synchronized
     fun acquireScreenshot(): ManagedBitmap? = screenshot?.acquire()
 
+    /** True when this session already owns a screenshot the OCR fallback can use. */
+    @Synchronized
+    fun hasScreenshot(): Boolean = screenshot != null
+
     @Synchronized
     fun clearScreenshot() {
         screenshot?.close()
