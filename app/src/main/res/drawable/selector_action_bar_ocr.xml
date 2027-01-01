@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Same shape, only the ink changes, like the action_btn_* PNGs. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:state_pressed="true"
+        android:drawable="@drawable/ic_action_burst_pressed" />
+    <item android:drawable="@drawable/ic_action_burst" />
+</selector>

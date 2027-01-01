@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark variant, measured off Smartisan OS screenshots. -->
+    <color name="hammer_chip_bg">#2E2E2E</color>
+    <color name="hammer_chip_text">#FFFFFF</color>
+    <color name="hammer_chip_bg_selected">#3B7CFF</color>
+    <color name="hammer_chip_text_selected">#FFFFFF</color>
+    <color name="hammer_page_bg">#1B1B1B</color>
+    <color name="hammer_header_text">#9A9A9A</color>
+    <!-- Centered "大爆炸" title on the floating sheet. -->
+    <color name="hammer_title_text">#8F9094</color>
+    <color name="hammer_word_count_text">#8F9094</color>
+</resources>

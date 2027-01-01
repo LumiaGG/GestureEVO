@@ -31,6 +31,8 @@ import io.github.lumiagg.gestureevo.gesture.ui.GestureTypeEvent
 import io.github.lumiagg.gestureevo.gesture.ui.TriggerCallBack
 import io.github.lumiagg.gestureevo.gesture.ui.TriggerView
 import io.github.lumiagg.gestureevo.inspire.InspireFloating
+import io.github.lumiagg.gestureevo.inspire.hammer.HammerPressFlow
+import io.github.lumiagg.gestureevo.press.PressController
 import io.github.lumiagg.gestureevo.inspire.PictureFloating
 import io.github.lumiagg.gestureevo.pointer.radar.LinkRadarOverlay
 import io.github.lumiagg.gestureevo.pointer.radar.PointerLinkCapture
@@ -104,6 +106,8 @@ class GestureManager(
     private val inspireFloatingLazy = lazy { InspireFloating(gestureService) }
     private val inspireFloating: InspireFloating
         get() = inspireFloatingLazy.value
+    private val pressController by lazy { PressController(gestureService, lifecycleScope) }
+    private val hammerPressFlowLazy = lazy { HammerPressFlow(gestureService, lifecycleScope) }
     private val pointerFloatingLazy = lazy { PointerFloating(gestureService) }
     private val pointerFloating: PointerFloating
         get() = pointerFloatingLazy.value
@@ -141,9 +145,32 @@ class GestureManager(
     init {
         actionViewFloating.preload()
         initSharedFlow()
+        initPressDetection()
         lifecycleScope.launch {
             GestureFluidAppearance.refresh(context)
         }
+    }
+
+    /**
+     * Wires press-to-BigBang. The feature has its own switch and its own trigger: it only
+     * listens while that switch is on, and a press is accepted only when no other overlay or
+     * guide preview currently owns the interaction.
+     */
+    private fun initPressDetection() {
+        pressController.interactionAllowed = {
+            interactionMode == InteractionMode.NORMAL &&
+                GuidePreviewSession.current.value == null
+        }
+        pressController.onPressRequested = { x, y -> hammerPressFlowLazy.value.onPress(x, y) }
+        pressController.onUnlockPressDiscarded = {
+            if (hammerPressFlowLazy.isInitialized()) hammerPressFlowLazy.value.cancel()
+        }
+        pressController.start()
+    }
+
+    /** Called on ACTION_USER_PRESENT so the unlocking thumb cannot open a sheet. */
+    fun onScreenUnlocked() {
+        pressController.noteUnlocked()
     }
 
     private fun initSharedFlow() {
@@ -776,6 +803,7 @@ class GestureManager(
     fun destroy() {
         hideSideAppIndex()
         pointerLinks.stop()
+        if (hammerPressFlowLazy.isInitialized()) hammerPressFlowLazy.value.cancel()
         interactionMode = InteractionMode.NORMAL
         freeTriggerFloating.destroy()
         if (guidePreviewFloatingLazy.isInitialized()) guidePreviewFloating.destroy()

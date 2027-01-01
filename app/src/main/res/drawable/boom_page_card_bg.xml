@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The original sheet is flat white. The top and bottom bar 9-patches carry the
+     rounded arcs themselves (about 17dp), so no gradient or grain belongs here. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#FFFFFFFF" />
+    <corners android:radius="17dp" />
+</shape>

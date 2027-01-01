@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Night only: a flat fill instead of the tinted 9-patch.
+
+  The 9-patch draws an elliptical bottom arc (~50 x 20 px at xxhdpi) while the sheet itself is
+  clipped to a circular 17dp corner. On the light sheet both are white, so the mismatch is
+  invisible; on the night sheet it leaves a dark sliver of the card inside the corner, which
+  reads as a second layer. A flat fill lets the card's own outline define the corner, exactly
+  like the edit-mode footer (boom_mask_bottom_edit) already does.
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#FF3B3F45" />
+</shape>

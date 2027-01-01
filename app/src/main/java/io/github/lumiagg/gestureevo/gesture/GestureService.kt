@@ -421,6 +421,7 @@ class GestureService : AccessibilityService(), CoroutineScope {
 
                 Intent.ACTION_USER_PRESENT -> {
                     gestureManager?.activeSomeFloating()
+                    gestureManager?.onScreenUnlocked()
                 }
 
                 Intent.ACTION_SCREEN_OFF -> {

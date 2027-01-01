@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:background="@drawable/hammer_chip_bg"
+    android:ellipsize="end"
+    android:gravity="center"
+    android:maxWidth="260dp"
+    android:minWidth="33dp"
+    android:minHeight="33dp"
+    android:singleLine="true"
+    android:textColor="@color/hammer_chip_text_selector"
+    android:textSize="15dp"
+    tools:text="测试" />

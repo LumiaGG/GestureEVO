@@ -32,6 +32,7 @@ import kotlinx.coroutines.launch
 import io.github.lumiagg.gestureevo.utils.app.syncAppCatalogIfNeeded
 import io.github.lumiagg.gestureevo.utils.app.syncAppCatalogPackage
 import io.github.lumiagg.gestureevo.search.SettingsShortcutSearchHelper
+import io.github.lumiagg.gestureevo.inspire.HammerAppearance
 
 
 class EvoApplication : Application() {
@@ -80,6 +81,11 @@ class EvoApplication : Application() {
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler(AppCrashHandler(this, previousHandler))
         val preferences = runBlocking { settingsStore.data.first() }
+        // Big Bang reads its side gutter in onCreate, before any DataStore await can land.
+        HammerAppearance.sideInsetDp = preferences.readKey(
+            HammerAppearance.KEY_SIDE_INSET_DP,
+            HammerAppearance.DEFAULT_SIDE_INSET_DP,
+        ).coerceIn(0, HammerAppearance.MAX_SIDE_INSET_DP)
         IconHelper.initializeFromPreferences(this, preferences)
         applySavedLanguage(preferences.readKey(AppearanceSettingsActivity.KEY_APP_LANGUAGE, ""))
         AppNightMode.fromKey(preferences.readKey(AppNightMode.KEY, "")).apply(this)
