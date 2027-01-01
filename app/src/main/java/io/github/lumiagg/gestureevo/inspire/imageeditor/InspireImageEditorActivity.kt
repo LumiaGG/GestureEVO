@@ -56,6 +56,8 @@ import io.github.lumiagg.gestureevo.inspire.imageeditor.ui.ShapeTypePreviewView
 import io.github.lumiagg.gestureevo.inspire.imageeditor.utils.InAppCardBlur
 import io.github.lumiagg.gestureevo.inspire.ui.showInspireEditBottomSheet
 import io.github.lumiagg.gestureevo.pin.PinPoolStore
+import io.github.lumiagg.gestureevo.pin.PinReplaceResult
+import io.github.lumiagg.gestureevo.pin.PinType
 import io.github.lumiagg.gestureevo.share.ImageShareLauncher
 import io.github.lumiagg.gestureevo.settings.InspireSettingsActivity.Companion.KEY_DEFAULT_SHARE_IMAGE_APP
 import io.github.lumiagg.gestureevo.utils.GalleryImageManager
@@ -113,6 +115,7 @@ class InspireImageEditorActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_IMAGE_CACHE_PATH = "extra_image_cache_path"
+        const val EXTRA_EDIT_PIN_ID = "extra_edit_pin_id"
         private const val KEY_LAST_EDITOR_MODE = "inspire_image_editor_last_mode"
         private const val KEY_LAST_EDITOR_COLOR = "inspire_image_editor_last_color"
         private const val KEY_LAST_EDITOR_SHAPE_TYPE = "inspire_image_editor_last_shape_type"
@@ -130,6 +133,7 @@ class InspireImageEditorActivity : AppCompatActivity() {
     private val imageShareLauncher by lazy { ImageShareLauncher(applicationContext) }
 
     private var cacheFile: File? = null
+    private var editPinId: String? = null
     private var sourceBitmapHandle: ManagedBitmap? = null
     private var loadBitmapJob: Job? = null
     private var exportJob: Job? = null
@@ -161,6 +165,7 @@ class InspireImageEditorActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         cacheFile = intent.getStringExtra(EXTRA_IMAGE_CACHE_PATH)?.let(::File)
+        editPinId = intent.getStringExtra(EXTRA_EDIT_PIN_ID)
         binding.editorView.bindSession(editorSession)
         binding.editorView.callback = object : InspireImageEditorView.Callback {
             override fun onRequestAddText(anchor: EditorPoint, suggestedSize: Float) {
@@ -291,7 +296,13 @@ class InspireImageEditorActivity : AppCompatActivity() {
             shareEditedBitmap(isPress = true)
             true
         }
-        btnSave.setOnClickListener { showSaveOptions(it) }
+        btnSave.setOnClickListener {
+            if (editPinId != null) saveEditedBitmapToPin() else showSaveOptions(it)
+        }
+        btnSave.setOnLongClickListener {
+            showSaveOptions(it)
+            true
+        }
         compactAddTextButton.setOnClickListener {
             val anchor = editorView.visibleImageCenterPoint() ?: return@setOnClickListener
             showTextEditor(anchor, editorView.suggestedTextSizeForInsert(), null)
@@ -1370,10 +1381,13 @@ class InspireImageEditorActivity : AppCompatActivity() {
                     exportedBitmap,
                     deleteAfterMinutes
                 )
-                PinPoolStore.addScreenContentImageIfEnabled(
-                    this@InspireImageEditorActivity,
-                    exportedBitmap
-                )
+                // An edited Pin already lives in the pool.
+                if (editPinId == null) {
+                    PinPoolStore.addScreenContentImageIfEnabled(
+                        this@InspireImageEditorActivity,
+                        exportedBitmap
+                    )
+                }
                 withContext(Dispatchers.Main) {
                     finish()
                 }
@@ -1486,7 +1500,7 @@ class InspireImageEditorActivity : AppCompatActivity() {
                     context = this@InspireImageEditorActivity,
                     bitmapHandle = handle,
                     showToast = true,
-                    autoSaveToPinPool = true
+                    autoSaveToPinPool = editPinId == null
                 )
                 finish()
             } finally {
@@ -1495,9 +1509,49 @@ class InspireImageEditorActivity : AppCompatActivity() {
         }
     }
 
+    /** While a Pin is being edited, the save button writes the result back over that Pin. */
+    private fun saveEditedBitmapToPin() {
+        val pinId = editPinId ?: return
+        // A save that is already writing back must not be started a second time beside itself.
+        if (exportJob?.isActive == true) return
+        exportJob?.cancel()
+        val exportedBitmap = binding.editorView.exportBitmap(1f)
+        if (exportedBitmap == null) {
+            ToastHelper.showInUIThread(this, R.string.inspire_image_edit_export_failed)
+            return
+        }
+
+        exportJob = lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val result = PinPoolStore.replaceImagePin(
+                    this@InspireImageEditorActivity,
+                    pinId,
+                    exportedBitmap
+                )
+                withContext(Dispatchers.Main) {
+                    val messageRes = when (result) {
+                        PinReplaceResult.REPLACED -> R.string.pin_pool_edit_saved
+                        PinReplaceResult.RECREATED -> R.string.pin_pool_edit_recreated
+                        PinReplaceResult.FAILED -> R.string.pin_pool_edit_save_failed
+                    }
+                    ToastHelper.showInUIThread(this@InspireImageEditorActivity, messageRes)
+                    if (result != PinReplaceResult.FAILED) finish()
+                }
+            } finally {
+                if (!exportedBitmap.isRecycled) {
+                    exportedBitmap.recycle()
+                }
+            }
+        }
+    }
+
     private fun loadSourceBitmap() {
         loadBitmapJob?.cancel()
         loadBitmapJob = lifecycleScope.launch {
+            editPinId?.let { pinId ->
+                loadPinSource(pinId)
+                return@launch
+            }
             val screenshotBitmapHandle = InspireDataHolder.acquireScreenshotBitmap()
             if (screenshotBitmapHandle != null) {
                 sourceBitmapHandle?.close()
@@ -1531,6 +1585,68 @@ class InspireImageEditorActivity : AppCompatActivity() {
                 runEnterAnimationIfNeeded()
             }
         }
+    }
+
+    /** A Pin image is read from the Pin pool itself, so the source survives activity recreation. */
+    private suspend fun loadPinSource(pinId: String) {
+        val file = PinPoolStore.findPin(this, pinId)
+            ?.takeIf { it.type == PinType.IMAGE }
+            ?.imagePath
+            ?.takeIf { it.isNotBlank() }
+            ?.let(::File)
+        if (file == null) {
+            closeWithMessage(R.string.inspire_image_edit_load_failed)
+            return
+        }
+        val size = withContext(Dispatchers.IO) { decodePinImageSize(file) }
+        if (size == null) {
+            closeWithMessage(R.string.inspire_image_edit_load_failed)
+            return
+        }
+        if (size.first.toLong() * size.second > maxEditablePinPixels()) {
+            closeWithMessage(R.string.pin_pool_edit_too_large)
+            return
+        }
+        val bitmap = withContext(Dispatchers.IO) { decodePinImage(file) }
+        if (bitmap == null) {
+            closeWithMessage(R.string.inspire_image_edit_load_failed)
+            return
+        }
+        val handle = ManagedBitmap.from(bitmap)
+        sourceBitmapHandle?.close()
+        sourceBitmapHandle = handle
+        binding.editorView.setImageBitmap(handle)
+        applyAdaptiveBrushSizeIfNeeded()
+        runEnterAnimationIfNeeded()
+    }
+
+    /**
+     * Exporting keeps four full-size bitmaps alive (source, the view's mosaic layer, the export mosaic
+     * and the output), so a Pin image may claim at most half of the heap.
+     */
+    private fun maxEditablePinPixels(): Long = Runtime.getRuntime().maxMemory() / 4 / 4 / 2
+
+    private fun decodePinImageSize(file: File): Pair<Int, Int>? {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, options)
+        return if (options.outWidth > 0 && options.outHeight > 0) {
+            options.outWidth to options.outHeight
+        } else {
+            null
+        }
+    }
+
+    private fun decodePinImage(file: File): Bitmap? = BitmapFactory.decodeFile(
+        file.absolutePath,
+        BitmapFactory.Options().apply {
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+            inMutable = true
+        }
+    )
+
+    private fun closeWithMessage(messageRes: Int) {
+        ToastHelper.showInUIThread(this, messageRes)
+        finish()
     }
 
     private fun runEnterAnimationIfNeeded() {

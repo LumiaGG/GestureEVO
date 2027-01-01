@@ -450,6 +450,7 @@
     <string name="pin_pool_action_unpin">取消置顶</string>
     <string name="pin_pool_action_repin">Pin</string>
     <string name="pin_pool_action_tokenize">分词</string>
+    <string name="pin_pool_action_edit">编辑</string>
     <string name="pin_pool_action_copy">复制</string>
     <string name="pin_action_rotate">旋转 90°</string>
     <string name="pin_pool_action_share">分享</string>
@@ -797,6 +798,10 @@
     <string name="pin_pool_title">Pin池</string>
     <string name="pin_pool_text_not_found">未找到文本内容</string>
     <string name="pin_pool_image_read_failed">无法读取图片</string>
+    <string name="pin_pool_edit_saved">已覆盖原Pin图片</string>
+    <string name="pin_pool_edit_recreated">原Pin已删除，已另存为新Pin</string>
+    <string name="pin_pool_edit_save_failed">保存失败，原图片未改动</string>
+    <string name="pin_pool_edit_too_large">图片过大，暂不支持编辑</string>
     <string name="pin_pool_clear_title">清空「%1$s」</string>
     <string name="pin_pool_clear_message">将删除「%1$s」中所有未置顶的内容（图片将不可恢复）。置顶项会保留。确定继续？</string>
     <string name="pin_pool_cancel">取消</string>

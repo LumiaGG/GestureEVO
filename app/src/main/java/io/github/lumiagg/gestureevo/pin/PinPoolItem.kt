@@ -25,6 +25,13 @@ object PinPoolCategory {
     const val SCREEN_CONTENT = "screen_content"
 }
 
+/** Outcome of writing an edited image back to the Pin it was opened from. */
+enum class PinReplaceResult {
+    REPLACED,
+    RECREATED,
+    FAILED,
+}
+
 fun PinPoolItem.resolvedCategory(): String =
     category.ifBlank { PinPoolCategory.GENERAL }
 
