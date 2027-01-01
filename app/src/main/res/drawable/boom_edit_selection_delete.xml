@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Original BigBang edit-selection icon states. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true" android:drawable="@drawable/boom_edit_selection_delete_pressed" />
+    <item android:state_enabled="false" android:drawable="@drawable/boom_edit_selection_delete_disable" />
+    <item android:drawable="@drawable/boom_edit_selection_delete_normal" />
+</selector>

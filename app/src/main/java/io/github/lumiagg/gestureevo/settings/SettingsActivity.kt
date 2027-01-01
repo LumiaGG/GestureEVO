@@ -257,6 +257,18 @@ class SettingsActivity : AppCompatActivity() {
                 }
             }
 
+            findPreference<Preference>("preferencePressBigBang")?.apply {
+                setOnPreferenceClickListener {
+                    startActivity(
+                        Intent(
+                            requireActivity(),
+                            io.github.lumiagg.gestureevo.press.PressSettingsActivity::class.java
+                        )
+                    )
+                    return@setOnPreferenceClickListener true
+                }
+            }
+
             findPreference<Preference>("preferenceBackgroundStability")?.apply {
                 setOnPreferenceClickListener {
                     startActivity(

@@ -1,0 +1,393 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/boom_card"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:minHeight="320dp"
+    android:background="@drawable/boom_page_card_bg"
+    android:visibility="invisible">
+
+    <!-- Floating sheet: the original reserves top_bar_height (120dp) for the
+         status bar + 48dp title row. This card has no status bar to cover, so the
+         header stays at the 48dp content row exactly like edit mode. -->
+    <RelativeLayout
+        android:id="@+id/boom_header"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/top_bar_content_height"
+        android:layout_gravity="top"
+        android:elevation="1.1dp">
+
+        <!-- Same nesting as boom_actionbar_phone_top: the 48dp row sits at the bottom,
+             the space above it is what the status bar covers on a real device. -->
+        <RelativeLayout
+            android:id="@+id/boom_titlebar"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/top_bar_content_height"
+            android:layout_alignParentBottom="true"
+            android:background="@drawable/v2_normal_title_bar_bg"
+            android:padding="0dp">
+
+        <LinearLayout
+            android:id="@+id/boom_header_leading_normal"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignParentStart="true"
+            android:layout_centerVertical="true"
+            android:layout_marginStart="12dp"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/boom_header_edit"
+                style="@style/BoomHeaderButton"
+                android:contentDescription="@string/hammer_action_edit"
+                android:src="@drawable/action_bar_write_selector" />
+
+            <ImageButton
+                android:id="@+id/boom_header_select_all"
+                style="@style/BoomHeaderButton"
+                android:contentDescription="@string/hammer_action_select_all"
+                android:src="@drawable/action_bar_choosetext_selector" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/boom_header_leading_edit"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignParentStart="true"
+            android:layout_centerVertical="true"
+            android:layout_marginStart="12dp"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <ImageButton
+                android:id="@+id/boom_header_exit_edit"
+                style="@style/BoomHeaderButton"
+                android:contentDescription="@string/hammer_action_exit_edit"
+                android:src="@drawable/action_bar_back_selector" />
+
+            <ImageButton
+                android:id="@+id/boom_header_close"
+                style="@style/BoomHeaderButton"
+                android:contentDescription="@string/hammer_action_close"
+                android:src="@drawable/action_bar_close_selector" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_centerInParent="true"
+            android:gravity="center"
+            android:text="@string/hammer_title"
+            android:textColor="@color/hammer_title_text"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:id="@+id/boom_header_trailing_normal"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignParentEnd="true"
+            android:layout_centerVertical="true"
+            android:layout_marginEnd="12dp"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/boom_header_share"
+                style="@style/BoomHeaderButton"
+                android:layout_marginEnd="11dp"
+                android:contentDescription="@string/hammer_action_share"
+                android:src="@drawable/action_bar_share_selector" />
+
+            <!-- Manual OCR fallback: accessibility text is read first, this re-reads the
+                 screen with OCR when that result is wrong. -->
+            <ImageButton
+                android:id="@+id/boom_header_copy"
+                style="@style/BoomHeaderButton"
+                android:contentDescription="@string/hammer_action_ocr"
+                android:src="@drawable/selector_action_bar_ocr" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/boom_header_trailing_edit"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignParentEnd="true"
+            android:layout_centerVertical="true"
+            android:layout_marginEnd="12dp"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <ImageButton
+                android:id="@+id/boom_header_edit_select_all"
+                style="@style/BoomHeaderButton"
+                android:layout_marginEnd="11dp"
+                android:contentDescription="@string/hammer_action_select_all"
+                android:src="@drawable/action_bar_choosetext_selector" />
+
+            <ImageButton
+                android:id="@+id/boom_header_edit_share"
+                style="@style/BoomHeaderButton"
+                android:contentDescription="@string/hammer_action_save"
+                android:src="@drawable/action_bar_save_selector" />
+        </LinearLayout>
+
+            <!-- Original top_warning_content: bottom edge pinned to the title bar's
+                 bottom edge, lifted by the overscroll (0.72x). -->
+            <LinearLayout
+                android:id="@+id/boom_adjacent_top_hint"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_alignParentBottom="true"
+                android:layout_centerHorizontal="true"
+                android:alpha="0"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/boom_adjacent_top_image"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:src="@drawable/arrow_up" />
+
+                <TextView
+                    android:id="@+id/boom_adjacent_top_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="9dp"
+                    android:shadowColor="#4d000000"
+                    android:shadowDx="0"
+                    android:shadowDy="-1"
+                    android:shadowRadius="1"
+                    android:textColor="#ccffffff"
+                    android:textSize="13.5sp" />
+            </LinearLayout>
+        </RelativeLayout>
+    </RelativeLayout>
+
+    <FrameLayout
+        android:id="@+id/boom_page"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginTop="@dimen/top_bar_content_height"
+        android:layout_marginBottom="@dimen/bottom_bar_content_height">
+
+        <io.github.lumiagg.gestureevo.inspire.hammer.CustomScrollView
+            android:id="@+id/boom_scroller"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:overScrollMode="always">
+
+            <FrameLayout
+                android:id="@+id/boom_table"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clipChildren="false"
+                android:clipToPadding="false">
+
+                <TextView
+                    android:id="@+id/total_size"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="end"
+                    android:paddingTop="20dp"
+                    android:paddingEnd="17dp"
+                    android:paddingBottom="20dp"
+                    android:textColor="@color/hammer_word_count_text"
+                    android:textSize="12sp"
+                    android:visibility="invisible" />
+
+                <LinearLayout
+                    android:id="@+id/boom_multi_selected_bg"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_marginLeft="@dimen/select_rect_horizontal_margin"
+                    android:layout_marginRight="@dimen/select_rect_horizontal_margin"
+                    android:orientation="vertical"
+                    android:background="@drawable/boom_multi_select_bg"
+                    android:visibility="gone" />
+
+                <io.github.lumiagg.gestureevo.inspire.hammer.SwipeSelectView
+                    android:id="@+id/boom_content"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="@dimen/page_margin_left"
+                    android:layout_marginRight="@dimen/page_margin_right"
+                    android:background="@android:color/transparent"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:orientation="vertical"
+                    android:paddingBottom="@dimen/content_padding_bottom"
+                    android:paddingTop="@dimen/content_padding_top" />
+
+                <include
+                    android:id="@+id/multi_selected_bar"
+                    layout="@layout/multi_select_bar" />
+
+                <!-- Original press hint: a fingerprint fades out over the touched word. -->
+                <ImageView
+                    android:id="@+id/finger"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:visibility="gone" />
+
+            </FrameLayout>
+        </io.github.lumiagg.gestureevo.inspire.hammer.CustomScrollView>
+
+        <RelativeLayout
+            android:id="@+id/boom_mask"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_marginTop="25.4dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/shadow_top"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_alignParentTop="true"
+                android:background="@drawable/boom_shadow_top" />
+
+            <RelativeLayout
+                android:id="@+id/mask_bottom"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_alignParentBottom="true"
+                android:background="@drawable/boom_mask_bottom"
+                android:clickable="true">
+
+                <ImageButton
+                    android:id="@+id/mask_cancel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_centerHorizontal="true"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/boom_cancel_bg" />
+            </RelativeLayout>
+        </RelativeLayout>
+
+        <RelativeLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_marginBottom="@dimen/fake_select_bar_margin_bottom"
+            android:layout_marginTop="@dimen/fake_select_bar_margin_top">
+
+            <include
+                android:id="@+id/fake_multi_selected_bar"
+                layout="@layout/multi_select_bar" />
+        </RelativeLayout>
+
+        <!-- The original keeps a 14dp gradient under the title bar and above the
+             bottom bar; both are plain images, not scroll-driven fades. -->
+        <ImageView
+            android:id="@+id/titlebar_shadow"
+            android:layout_width="match_parent"
+            android:layout_height="14dp"
+            android:layout_gravity="top"
+            android:background="@drawable/v2_tittle_bar_shadows"
+            android:scaleType="fitXY" />
+
+        <ImageView
+            android:id="@+id/bottombar_shadow"
+            android:layout_width="match_parent"
+            android:layout_height="14dp"
+            android:layout_gravity="bottom"
+            android:background="@drawable/v2_bottom_bar_shadows"
+            android:scaleType="fitXY" />
+    </FrameLayout>
+
+    <!-- Bottom bar mirrors boom_actionbar_phone_bottom: original close icon, keyboard at the end. -->
+    <RelativeLayout
+        android:id="@+id/boom_footer"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/bottom_bar_content_height"
+        android:layout_gravity="bottom"
+        android:background="@drawable/v2_normal_bottom_bar_bg"
+        android:padding="0dp">
+
+        <ImageButton
+            android:id="@+id/hammer_dismiss"
+            android:layout_width="match_parent"
+            android:layout_height="36dp"
+            android:layout_marginTop="@dimen/top_bar_padding_bottom"
+            android:background="@null"
+            android:contentDescription="@string/hammer_action_close"
+            android:scaleType="centerInside"
+            android:src="@drawable/action_bar_close_selector" />
+
+        <ImageButton
+            android:id="@+id/hammer_keyboard"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_alignParentEnd="true"
+            android:layout_marginEnd="12dp"
+            android:layout_marginTop="@dimen/top_bar_padding_bottom"
+            android:background="@null"
+            android:contentDescription="@string/hammer_action_keyboard"
+            android:scaleType="centerInside"
+            android:src="@drawable/action_bar_keyboard_selector"
+            android:visibility="gone" />
+
+        <!-- Edit mode swaps the close button for undo/redo, as the original bottom bar does. -->
+        <LinearLayout
+            android:id="@+id/boom_footer_history"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_centerHorizontal="true"
+            android:layout_marginTop="@dimen/top_bar_padding_bottom"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <ImageButton
+                android:id="@+id/boom_footer_undo"
+                style="@style/BoomHeaderButton"
+                android:layout_marginEnd="@dimen/bottom_margin_item2"
+                android:contentDescription="@string/hammer_action_undo"
+                android:src="@drawable/action_bar_revoke_selector" />
+
+            <ImageButton
+                android:id="@+id/boom_footer_redo"
+                style="@style/BoomHeaderButton"
+                android:layout_marginStart="@dimen/bottom_margin_item2"
+                android:contentDescription="@string/hammer_action_redo"
+                android:src="@drawable/action_bar_undo_selector" />
+        </LinearLayout>
+
+        <!-- Original bottom_warning_content: top edge pinned to the bottom bar's
+             top edge, lifted by the overscroll (0.72x). -->
+        <LinearLayout
+            android:id="@+id/boom_adjacent_bottom_hint"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignParentTop="true"
+            android:layout_centerHorizontal="true"
+            android:alpha="0"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/boom_adjacent_bottom_image"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:src="@drawable/arrow_down" />
+
+            <TextView
+                android:id="@+id/boom_adjacent_bottom_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="9dp"
+                android:shadowColor="#4d000000"
+                android:shadowDx="0"
+                android:shadowDy="-1"
+                android:shadowRadius="1"
+                android:textColor="#ccffffff"
+                android:textSize="13.5sp" />
+        </LinearLayout>
+    </RelativeLayout>
+</FrameLayout>

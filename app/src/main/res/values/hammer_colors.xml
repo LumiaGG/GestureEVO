@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Smartisan-style chips: flat rounded blocks on a dimmed page. -->
+    <color name="hammer_chip_bg">#FFFFFF</color>
+    <color name="hammer_chip_text">#1A1A1A</color>
+    <color name="hammer_chip_bg_selected">#3B7CFF</color>
+    <color name="hammer_chip_text_selected">#FFFFFF</color>
+    <color name="hammer_page_bg">#EDEDED</color>
+    <color name="hammer_header_text">#6B6B6B</color>
+    <!-- Centered "大爆炸" title on the floating sheet. -->
+    <color name="hammer_title_text">#33000000</color>
+    <color name="hammer_word_count_text">#4d000000</color>
+</resources>

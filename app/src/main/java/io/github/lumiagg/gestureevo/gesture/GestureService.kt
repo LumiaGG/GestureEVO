@@ -22,6 +22,7 @@ import io.github.lumiagg.gestureevo.drop.DropContentDispatcher
 import io.github.lumiagg.gestureevo.drop.DropImageDecoder
 import io.github.lumiagg.gestureevo.drop.PressContentCapture
 import io.github.lumiagg.gestureevo.drop.GlobalPressDragSource
+import io.github.lumiagg.gestureevo.drop.TouchInputSource
 import io.github.lumiagg.gestureevo.inspire.ManagedBitmap
 import io.github.lumiagg.gestureevo.inspire.PictureFloating
 import io.github.lumiagg.gestureevo.drop.DropPreferences.KEY_EXTERNAL_DROP_CONVERSION
@@ -70,6 +71,8 @@ class GestureService : AccessibilityService(), CoroutineScope {
     private var externalDropFloating: ExternalDropFloating? = null
     private var externalDropSettingsJob: Job? = null
     private var globalPressDragSource: GlobalPressDragSource? = null
+    /** One kernel touch stream shared by press-to-BigBang and long-press drag. */
+    internal val touchInput: TouchInputSource by lazy { TouchInputSource(applicationContext, this) }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         CurrentPackageProvider.onAccessibilityEvent(event)
@@ -96,7 +99,7 @@ class GestureService : AccessibilityService(), CoroutineScope {
             delay(1000)
             gestureManager = GestureManager(this@GestureService, this)
             globalPressDragSource = GlobalPressDragSource(
-                this@GestureService, this@GestureService,
+                this@GestureService, this@GestureService, touchInput,
                 PressContentCapture(this@GestureService, this@GestureService::takeScreenshot),
             ) { externalDropFloating }.also { it.start() }
             observeExternalDropSettings()
@@ -421,6 +424,7 @@ class GestureService : AccessibilityService(), CoroutineScope {
 
                 Intent.ACTION_USER_PRESENT -> {
                     gestureManager?.activeSomeFloating()
+                    gestureManager?.onScreenUnlocked()
                 }
 
                 Intent.ACTION_SCREEN_OFF -> {

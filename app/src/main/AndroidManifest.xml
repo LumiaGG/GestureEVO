@@ -125,6 +125,15 @@
             android:taskAffinity="${applicationId}.TASK.InspireContent"
             android:theme="@style/Theme.GestureEVO.transparent" />
         <activity
+            android:name=".inspire.HammerActivity"
+            android:clearTaskOnLaunch="true"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.TASK.Hammer"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.GestureEVO.Hammer" />
+        <activity
             android:name=".inspire.imageeditor.InspireImageEditorActivity"
             android:excludeFromRecents="true"
             android:exported="false" />
@@ -155,6 +164,10 @@
         <activity
             android:name=".settings.InspireSettingsActivity"
             android:exported="false" />
+        <activity
+            android:name=".press.PressSettingsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.GestureEVO" />
         <activity
             android:name=".settings.LinkRuleSettingsActivity"
             android:exported="false" />

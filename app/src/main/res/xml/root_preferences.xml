@@ -40,6 +40,12 @@
             app:title="@string/settings_features_title"
             app:summary="@string/settings_tools_summary" />
         <Preference
+            android:icon="@drawable/baseline_gesture_24"
+            android:key="preferencePressBigBang"
+            android:layout="@layout/custom_preference_widget_layout"
+            app:title="@string/settings_press_bigbang_title"
+            app:summary="@string/settings_press_bigbang_summary" />
+        <Preference
             android:icon="@drawable/search_24px"
             android:key="preferenceSearch"
             android:layout="@layout/custom_preference_widget_layout"

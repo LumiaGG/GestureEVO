@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Original Big Bang surface: a cool grey-blue wash with the 60x60 paper grain
+     tiled over it. The editor flips to flat white when it enters edit mode. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:endColor="#909bae"
+                android:startColor="#c4cbd6" />
+        </shape>
+    </item>
+    <item>
+        <bitmap
+            android:src="@drawable/boom_bg_texture"
+            android:tileMode="repeat" />
+    </item>
+</layer-list>

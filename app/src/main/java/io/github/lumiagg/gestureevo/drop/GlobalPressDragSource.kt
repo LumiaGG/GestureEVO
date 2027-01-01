@@ -1,6 +1,8 @@
 package io.github.lumiagg.gestureevo.drop
 
 import io.github.lumiagg.gestureevo.floating.OverlayTouchRegions
+import io.github.lumiagg.gestureevo.R
+import io.github.lumiagg.gestureevo.utils.ToastHelper
 import android.app.KeyguardManager
 import android.content.ClipData
 import android.os.Handler
@@ -40,6 +42,7 @@ import kotlinx.coroutines.withContext
 internal class GlobalPressDragSource(
     private val context: Context,
     private val scope: CoroutineScope,
+    private val input: TouchInputSource,
     private val capture: PressContentCapture,
     private val panel: () -> ContentDragTarget?,
 ) {
@@ -70,7 +73,25 @@ internal class GlobalPressDragSource(
     private var captureY = 0f
     private var latestX = 0f
     private var latestY = 0f
-    private val input = TouchInputSource(context, scope, ::onPointer) { cancel("input_disconnected") }
+    private val inputListener = object : TouchInputSource.Listener {
+        override fun onPointer(event: TouchInputSource.PointerEvent) =
+            onPointer(event.action, event.x, event.y, event.eventTime)
+
+        override fun onDisconnected() { cancel("input_disconnected") }
+
+        override fun onUnavailable() {
+            ToastHelper.showInUIThread(context, context.getString(R.string.global_press_permission_required))
+        }
+
+        override fun onStatus(status: TouchInputSource.Status) {
+            when (status) {
+                TouchInputSource.Status.Connecting -> PressInputStatus.update(R.string.global_press_status_standard_connecting)
+                TouchInputSource.Status.Ready -> PressInputStatus.update(R.string.global_press_status_standard_ready)
+                TouchInputSource.Status.Unavailable -> PressInputStatus.update(R.string.global_press_status_unavailable)
+                else -> Unit
+            }
+        }
+    }
     private val arm = Runnable {
         if (!allowed()) cancel("confirmation_not_allowed")
         else {
@@ -94,7 +115,7 @@ internal class GlobalPressDragSource(
             }.distinctUntilChanged().collect { updated ->
                 cancel("source_settings_changed")
                 settings = updated
-                if (updated.enabled && updated.whitelist.isNotEmpty() && screenReady()) input.start() else input.stop()
+                if (updated.enabled && updated.whitelist.isNotEmpty() && screenReady()) startInput() else stopInput()
             }
         }
     }
@@ -300,7 +321,7 @@ internal class GlobalPressDragSource(
     fun onSystemDragEnded() { systemDrag = false }
     fun onScreenChanged() {
         cancel("screen_changed")
-        if (settings.enabled && settings.whitelist.isNotEmpty() && screenReady()) input.start() else input.stop()
+        if (settings.enabled && settings.whitelist.isNotEmpty() && screenReady()) startInput() else stopInput()
     }
     fun cancel(reason: String = "lifecycle") {
         if (active || shown || preparing) DropDiagnostics.event("drop_source_cancelled", "internal", generation.toInt(),
@@ -334,7 +355,14 @@ internal class GlobalPressDragSource(
         settingsJob?.cancel()
         settingsJob = null
         cancel("source_closed")
-        input.stop()
+        stopInput()
         blocker.close()
+    }
+
+    private fun startInput() = input.subscribe(this, inputListener)
+
+    private fun stopInput() {
+        input.unsubscribe(this)
+        PressInputStatus.update(R.string.global_press_status_stopped)
     }
 }

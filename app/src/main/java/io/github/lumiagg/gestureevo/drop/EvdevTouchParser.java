@@ -15,7 +15,9 @@ final class EvdevTouchParser {
                 float rawY,
                 int rawTouchMajor,
                 int rawTouchMinor,
-                int rawWidthMajor);
+                int rawWidthMajor,
+                int rawPressure,
+                int pointerCount);
     }
 
     static final int EV_SYN = 0;
@@ -30,6 +32,7 @@ final class EvdevTouchParser {
     static final int ABS_MT_POSITION_X = 53;
     static final int ABS_MT_POSITION_Y = 54;
     static final int ABS_MT_TRACKING_ID = 57;
+    static final int ABS_MT_PRESSURE = 58;
 
     private static final int MAX_SLOTS = 16;
     private static final int UPDATED_X = 1;
@@ -37,6 +40,7 @@ final class EvdevTouchParser {
     private static final int UPDATED_TOUCH_MAJOR = 4;
     private static final int UPDATED_TOUCH_MINOR = 8;
     private static final int UPDATED_WIDTH_MAJOR = 16;
+    private static final int UPDATED_PRESSURE = 32;
 
     private final Listener listener;
     private final float[] slotX = new float[MAX_SLOTS];
@@ -44,6 +48,7 @@ final class EvdevTouchParser {
     private final int[] slotTouchMajor = new int[MAX_SLOTS];
     private final int[] slotTouchMinor = new int[MAX_SLOTS];
     private final int[] slotWidthMajor = new int[MAX_SLOTS];
+    private final int[] slotPressure = new int[MAX_SLOTS];
     private final int[] trackingId = new int[MAX_SLOTS];
     private final int[] updatedAxes = new int[MAX_SLOTS];
 
@@ -62,6 +67,7 @@ final class EvdevTouchParser {
     private int lastTouchMajor;
     private int lastTouchMinor;
     private int lastWidthMajor;
+    private int lastPressure;
 
     EvdevTouchParser(Listener listener) {
         this.listener = listener;
@@ -92,7 +98,9 @@ final class EvdevTouchParser {
                     lastY,
                     lastTouchMajor,
                     lastTouchMinor,
-                    lastWidthMajor);
+                    lastWidthMajor,
+                    lastPressure,
+                    0);
         }
         resetGesture();
         ignoreUntilAllPointersUp = false;
@@ -121,6 +129,7 @@ final class EvdevTouchParser {
                 if ((updated & UPDATED_TOUCH_MAJOR) == 0) slotTouchMajor[currentSlot] = 0;
                 if ((updated & UPDATED_TOUCH_MINOR) == 0) slotTouchMinor[currentSlot] = 0;
                 if ((updated & UPDATED_WIDTH_MAJOR) == 0) slotWidthMajor[currentSlot] = 0;
+                if ((updated & UPDATED_PRESSURE) == 0) slotPressure[currentSlot] = 0;
                 sawTrackingStart = true;
             }
             frameChanged = true;
@@ -145,6 +154,10 @@ final class EvdevTouchParser {
         } else if (code == ABS_MT_TOUCH_MINOR) {
             slotTouchMinor[currentSlot] = value;
             updatedAxes[currentSlot] |= UPDATED_TOUCH_MINOR;
+            frameChanged = true;
+        } else if (code == ABS_MT_PRESSURE) {
+            slotPressure[currentSlot] = value;
+            updatedAxes[currentSlot] |= UPDATED_PRESSURE;
             frameChanged = true;
         }
     }
@@ -182,7 +195,9 @@ final class EvdevTouchParser {
                         lastY,
                         lastTouchMajor,
                         lastTouchMinor,
-                        lastWidthMajor);
+                        lastWidthMajor,
+                        lastPressure,
+                        trackedCount);
             }
             finishFrame();
             return;
@@ -209,22 +224,27 @@ final class EvdevTouchParser {
             int nextTouchMajor = slotTouchMajor[primarySlot];
             int nextTouchMinor = slotTouchMinor[primarySlot];
             int nextWidthMajor = slotWidthMajor[primarySlot];
+            int nextPressure = slotPressure[primarySlot];
             if (nextX != lastX || nextY != lastY
                     || nextTouchMajor != lastTouchMajor
                     || nextTouchMinor != lastTouchMinor
-                    || nextWidthMajor != lastWidthMajor) {
+                    || nextWidthMajor != lastWidthMajor
+                    || nextPressure != lastPressure) {
                 lastX = nextX;
                 lastY = nextY;
                 lastTouchMajor = nextTouchMajor;
                 lastTouchMinor = nextTouchMinor;
                 lastWidthMajor = nextWidthMajor;
+                lastPressure = nextPressure;
                 listener.onFrame(
                         MotionEvent.ACTION_MOVE,
                         lastX,
                         lastY,
                         lastTouchMajor,
                         lastTouchMinor,
-                        lastWidthMajor);
+                        lastWidthMajor,
+                        lastPressure,
+                        trackedCount);
             }
         }
         finishFrame();
@@ -238,7 +258,9 @@ final class EvdevTouchParser {
                     lastY,
                     lastTouchMajor,
                     lastTouchMinor,
-                    lastWidthMajor);
+                    lastWidthMajor,
+                    lastPressure,
+                    0);
         }
         resetGesture();
     }
@@ -249,6 +271,7 @@ final class EvdevTouchParser {
         lastTouchMajor = slotTouchMajor[slot];
         lastTouchMinor = slotTouchMinor[slot];
         lastWidthMajor = slotWidthMajor[slot];
+        lastPressure = slotPressure[slot];
     }
 
     private int trackedPointerCount() {
@@ -321,9 +344,11 @@ final class EvdevTouchParser {
         Arrays.fill(slotTouchMajor, 0);
         Arrays.fill(slotTouchMinor, 0);
         Arrays.fill(slotWidthMajor, 0);
+        Arrays.fill(slotPressure, 0);
         lastTouchMajor = 0;
         lastTouchMinor = 0;
         lastWidthMajor = 0;
+        lastPressure = 0;
     }
 
     private void resetSlots() {
@@ -334,6 +359,7 @@ final class EvdevTouchParser {
             slotTouchMajor[index] = 0;
             slotTouchMinor[index] = 0;
             slotWidthMajor[index] = 0;
+            slotPressure[index] = 0;
             updatedAxes[index] = 0;
         }
         currentSlot = 0;

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<nine-patch xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/titlebar_bg_edit_base"
+    android:tint="#FF3B3F45" />

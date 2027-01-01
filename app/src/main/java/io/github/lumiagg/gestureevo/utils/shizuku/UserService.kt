@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.annotation.Keep
 import io.github.lumiagg.gestureevo.IUserService
 import io.github.lumiagg.gestureevo.drop.TouchStreamHost
+import io.github.lumiagg.gestureevo.drop.ShizukuTouchInterrupter
 import io.github.lumiagg.gestureevo.utils.ExecuteResult
 import io.github.lumiagg.gestureevo.utils.runProcess
 import java.io.File
@@ -15,6 +16,7 @@ class UserService : IUserService.Stub {
     private val diagnosticStreams = HashMap<String, io.github.lumiagg.gestureevo.diagnostics.DiagnosticRelay>()
     private val cancelledStreams = LinkedHashSet<String>()
     private val touchStreams = TouchStreamHost()
+    private val gestureInjector = ShizukuTouchInterrupter()
     constructor() : super()
 
     @Keep
@@ -81,6 +83,9 @@ class UserService : IUserService.Stub {
     override fun interruptTouchForDrag(token: String, sourcePackage: String, x: Float, y: Float,
         displayId: Int, deadlineUptimeMs: Long, guard: io.github.lumiagg.gestureevo.ITouchInterruptionGuard): Boolean =
         touchStreams.interrupt(token, sourcePackage, x, y, displayId, deadlineUptimeMs, guard)
+
+    override fun injectGestureCancel(x: Float, y: Float, downTime: Long): Boolean =
+        gestureInjector.injectGestureCancel(x, y, downTime)
 
     companion object {
         private const val TAG = "UserService"

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Night only: see v2_normal_bottom_bar_bg.xml. The normal title 9-patch carries the same
+  elliptical top arc that the sheet's circular 17dp clip cannot match, so at night the corner
+  shows a sliver of the card background. The edit-mode title is already a square patch, and its
+  corners look right, so this mirrors it.
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#FF3B3F45" />
+</shape>

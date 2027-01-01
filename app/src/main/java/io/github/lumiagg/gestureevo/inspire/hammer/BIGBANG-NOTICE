@@ -1,0 +1,21 @@
+Big Bang sheet port
+===================
+
+BoomChipPage.java, BoomWordsLayout.java, BigCursorView.java, SwipeSelectView.java,
+BoomActionHandler.java, BoomAnimator.java, BigBangSettings.java, LogUtils.java,
+CustomScrollView.java, SymbolPanelPopup.java, and the boom_* / bigbang_* / hammer_*
+layouts, drawables and colours are ported from CashewTeam/BigBang_NovaText
+(https://github.com/CashewTeam/BigBang_NovaText), branch
+smartisan-m-onestep_bigboom, commit 76d4278 (the branch head at port time), under
+GPL-3.0. That project continues SmartisanTech's open-source Big Bang
+(https://github.com/SmartisanTech/android), Apache-2.0; icons from that release
+remain under Apache-2.0.
+
+Copyright remains with the Nova Text and SmartisanTech authors and contributors.
+GestureEVO's LICENSE is the GPL-3.0 text; the Apache-2.0 text is packaged in
+app/src/main/assets/licenses/open_source_notices.txt.
+
+EVO changes outside the ported surface: the press trigger, shared touch-stream
+subscription, target resolution, session state, OCR/adjacency adapter, settings
+page and wiring to GestureEVO's own segmentation, search, translation and screen
+OCR.
