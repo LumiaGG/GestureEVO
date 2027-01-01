@@ -11,6 +11,7 @@ import io.github.lumiagg.gestureevo.R
 import io.github.lumiagg.gestureevo.utils.readKey
 import io.github.lumiagg.gestureevo.utils.settingsStore
 import io.github.lumiagg.gestureevo.utils.shizuku.ShizukuServiceHelper
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -170,6 +171,8 @@ class PressController(
                 }
             } catch (_: TimeoutCancellationException) {
                 Log.w(TAG, "Shizuku user service not available for gesture cancellation")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 Log.w(TAG, "cancel gesture failed: ${error.message}")
             }

@@ -52,6 +52,8 @@ internal class HammerOcrLoader(private val context: Context) {
             if (words.isEmpty()) return@withContext null
             publish(document, words)
             Result(words)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             android.util.Log.w(TAG, "Big Bang OCR failed", error)
             null
@@ -91,7 +93,7 @@ internal class HammerOcrLoader(private val context: Context) {
         val refill = HammerSession.refillA11yLines
         if (refill != null) {
             HammerSession.refillA11yLines = null
-            runCatching { refill() }
+            runSuspendCatching { refill() }
         }
         val lines = HammerSession.allLines
         if (lines.isNullOrEmpty()) return accessibilityAdjacent(direction)

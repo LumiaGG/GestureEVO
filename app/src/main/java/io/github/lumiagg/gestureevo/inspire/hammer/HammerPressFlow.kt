@@ -92,7 +92,7 @@ internal class HammerPressFlow(
         // Whole-screen read starts now, while the app under the finger is still the focused
         // window. It feeds pull-to-extend and never blocks the sheet.
         val prefetch = scope.async(Dispatchers.Default) {
-            runCatching {
+            runSuspendCatching {
                 HammerTextExtractor.collect(
                     service, screen, x, y,
                     includeOutside = true,
@@ -107,7 +107,7 @@ internal class HammerPressFlow(
         }
         this.prefetch = prefetch
 
-        val hit = runCatching { HammerTextExtractor.hitTest(service, x, y) }.getOrNull()
+        val hit = runSuspendCatching { HammerTextExtractor.hitTest(service, x, y) }.getOrNull()
         if (!alive(id)) { prefetch.cancel(); return }
         val resolved = hit?.bound
         val imagePress = hit != null && hit.className.contains("Image", ignoreCase = true) &&
@@ -138,7 +138,7 @@ internal class HammerPressFlow(
                         inRect = true,
                     )
                 )
-                else -> runCatching {
+                else -> runSuspendCatching {
                     HammerTextExtractor.collect(
                         service, target, x, y,
                         includeOutside = false, walkBounds = target,
@@ -151,7 +151,7 @@ internal class HammerPressFlow(
         if (wordNodes.isNotEmpty()) {
             val text = wordNodes.joinToString("") { it.content.orEmpty() }
             val segmented = withContext(Dispatchers.Default) {
-                runCatching { SmartSegmenter.segment(service.applicationContext, text).toList() }.getOrNull()
+                runSuspendCatching { SmartSegmenter.segment(service.applicationContext, text).toList() }.getOrNull()
             }
             if (!segmented.isNullOrEmpty()) {
                 words = segmented
@@ -173,7 +173,7 @@ internal class HammerPressFlow(
         if (words == null) {
             // Screenshot OCR. Hide the ripple so its rings are not captured into the crop.
             withContext(Dispatchers.Main) { overlay.hideForCapture() }
-            val shot = runCatching { service.takeManagedScreenshot() }.getOrNull()
+            val shot = runSuspendCatching { service.takeManagedScreenshot() }.getOrNull()
             val cropped = shot?.use { it.cropByRect(target) }
             withContext(Dispatchers.Main) { overlay.showAfterCapture() }
             if (!alive(id)) { prefetch.cancel(); return }
@@ -181,7 +181,7 @@ internal class HammerPressFlow(
                 HammerSession.replaceScreenshot(cropped)
                 val bitmap = cropped.bitmapOrNull
                 val result = if (bitmap != null) {
-                    runCatching { HammerOcrLoader(service).recognize(bitmap) }.getOrNull()
+                    runSuspendCatching { HammerOcrLoader(service).recognize(bitmap) }.getOrNull()
                 } else null
                 if (result != null) {
                     words = result.words
@@ -223,7 +223,7 @@ internal class HammerPressFlow(
     ) {
         if (wholeScreenNodes != null) return
         val publish: suspend () -> Boolean = {
-            val nodes = runCatching { prefetch.await() }.getOrDefault(emptyList())
+            val nodes = runSuspendCatching { prefetch.await() }.getOrDefault(emptyList())
             val current = HammerSession.allLines
             if (!alive(id) || nodes.isEmpty() || (current != null && current.size > 1)) {
                 false

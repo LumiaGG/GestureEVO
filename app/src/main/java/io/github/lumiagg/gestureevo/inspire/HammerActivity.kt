@@ -33,6 +33,7 @@ import io.github.lumiagg.gestureevo.inspire.hammer.BoomAnimator
 import io.github.lumiagg.gestureevo.inspire.hammer.BoomChipPage
 import io.github.lumiagg.gestureevo.inspire.hammer.HammerOcrLoader
 import io.github.lumiagg.gestureevo.inspire.hammer.HammerSession
+import io.github.lumiagg.gestureevo.inspire.hammer.runSuspendCatching
 import io.github.lumiagg.gestureevo.utils.TransparentActivityLauncher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -400,7 +401,7 @@ class HammerActivity : AppCompatActivity() {
             val words = when {
                 next != null -> next
                 runOcr -> withContext(Dispatchers.Default) {
-                    runCatching {
+                    runSuspendCatching {
                         HammerOcrLoader(this@HammerActivity).recognizeSelection()?.words.orEmpty()
                     }.getOrDefault(emptyList())
                 }
@@ -637,7 +638,7 @@ class HammerActivity : AppCompatActivity() {
             override fun onAdjacentRequest(direction: String) {
                 lifecycleScope.launch {
                     val extra = withContext(Dispatchers.Default) {
-                        runCatching { loader.recognizeAdjacent(direction) }.getOrNull()
+                        runSuspendCatching { loader.recognizeAdjacent(direction) }.getOrNull()
                     }
                     val current = page ?: return@launch
                     if (extra == null || extra.words.isEmpty() || currentWords.isEmpty()) {
