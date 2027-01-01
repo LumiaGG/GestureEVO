@@ -34,13 +34,11 @@ internal data class PointHit(
  * Accessibility-side text extraction for press-to-BigBang.
  *
  * The walk is deliberately separate from [io.github.lumiagg.gestureevo.inspire]'s selection
- * reader, but uses its text policy and hierarchy preference: only real text (or views that
- * expose static text through contentDescription) is read, image/button spoken labels are
+ * reader, but uses its text policy and hierarchy preference: image/button spoken labels are
  * dropped, and a container summary that its descendants reproduce is replaced by them.
  * One deliberate exception: a message bubble more often than not is marked invisible and
  * carries its text in contentDescription, so an invisible node without native text is still
- * read when that description passes the same policy. Per-character boxes are kept only for
- * the pressed node.
+ * read. Per-character boxes are kept only for the pressed node.
  */
 internal object HammerTextExtractor {
     private const val TAG = "HammerText"
@@ -232,13 +230,19 @@ internal object HammerTextExtractor {
     }
 
     /**
-     * Same policy as the selector: image labels and control descriptions are spoken UI, not
-     * visible text. Chat bubbles that expose their only text through contentDescription are
-     * read even when the app marks them invisible.
+     * Visible nodes follow the selector policy: image labels and control descriptions are
+     * spoken UI, not visible text. A chat app marks message bubbles invisible and exposes
+     * their only text through contentDescription, so that specific combination is still
+     * read; invisible nodes with real text are not.
      */
     private fun readableText(node: AccessibilityNodeInfo): String? {
         val nativeText = node.text
-        if (!node.isVisibleToUser && !nativeText.isNullOrEmpty()) return null
+        if (!node.isVisibleToUser) {
+            if (!nativeText.isNullOrEmpty()) return null
+            val description = node.contentDescription?.toString()?.takeIf { it.isNotBlank() }
+                ?: return null
+            return stripA11yRole(description).takeIf { it.isNotEmpty() }
+        }
         val textGranularities = AccessibilityNodeInfo.MOVEMENT_GRANULARITY_CHARACTER or
             AccessibilityNodeInfo.MOVEMENT_GRANULARITY_WORD
         val supportsTextSelection = node.isEditable ||
