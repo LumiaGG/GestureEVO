@@ -1564,6 +1564,9 @@ Create a rule or import templates to get started</string>
     <string name="press_settings_major_title">Contact area threshold</string>
     <string name="press_settings_confirm_frames_title">Confirm frames</string>
     <string name="press_settings_confirm_frames_value">%1$d frames (about %2$d ms)</string>
+    <string name="press_settings_a11y_timeout_title">Accessibility text timeout</string>
+    <string name="press_settings_a11y_timeout_summary">Give up on the node walk after this delay and use screenshot OCR instead</string>
+    <string name="press_settings_a11y_timeout_value">%1$d s</string>
     <string name="press_settings_value">%1$d</string>
     <string name="press_settings_restore_done">Defaults restored</string>
     <string name="hammer_a11y_cursor">Cursor</string>

@@ -89,17 +89,30 @@ internal class HammerPressFlow(
         if (service.settingsStore.readKey(InspireSettingsActivity.KEY_INSPIRE_SELECTION_VIBRATE, true)) {
             VibratorUtils.vibrator(service, true)
         }
+        // Accessibility is the fast path, but a huge or stalled tree must not hold the sheet
+        // forever. Once this budget is spent the press goes straight to screenshot OCR.
+        val a11yTimeoutMs = service.settingsStore
+            .readKey(KEY_A11Y_TIMEOUT_MS, DEFAULT_A11Y_TIMEOUT_MS)
+            .coerceIn(MIN_A11Y_TIMEOUT_MS, MAX_A11Y_TIMEOUT_MS)
+        val a11yDeadline = pressAt + a11yTimeoutMs
         // Whole-screen read starts now, while the app under the finger is still the focused
         // window. It feeds pull-to-extend and never blocks the sheet.
         val prefetch = scope.async(Dispatchers.Default) {
-            runSuspendCatching {
-                HammerTextExtractor.collect(
-                    service, screen, x, y,
-                    includeOutside = true,
-                    maxNodes = PREFETCH_NODE_BUDGET,
-                    maxDurationMs = PREFETCH_BUDGET_MS,
-                )
-            }.getOrDefault(emptyList())
+            val remaining = a11yDeadline - SystemClock.uptimeMillis()
+            if (remaining <= 0) {
+                emptyList()
+            } else {
+                withTimeoutOrNull(remaining) {
+                    runSuspendCatching {
+                        HammerTextExtractor.collect(
+                            service, screen, x, y,
+                            includeOutside = true,
+                            maxNodes = PREFETCH_NODE_BUDGET,
+                            maxDurationMs = PREFETCH_BUDGET_MS,
+                        )
+                    }.getOrDefault(emptyList())
+                } ?: emptyList()
+            }
         }
         if (!alive(id)) {
             prefetch.cancel()
@@ -107,7 +120,17 @@ internal class HammerPressFlow(
         }
         this.prefetch = prefetch
 
-        val hit = runSuspendCatching { HammerTextExtractor.hitTest(service, x, y) }.getOrNull()
+        val hitRemaining = a11yDeadline - SystemClock.uptimeMillis()
+        var a11yTimedOut = hitRemaining <= 0
+        val hit = if (a11yTimedOut) {
+            null
+        } else {
+            val result = withTimeoutOrNull(hitRemaining) {
+                runSuspendCatching { HammerTextExtractor.hitTest(service, x, y) }
+            }
+            if (result == null) a11yTimedOut = true
+            result?.getOrNull()
+        }
         if (!alive(id)) { prefetch.cancel(); return }
         val resolved = hit?.bound
         val imagePress = hit != null && hit.className.contains("Image", ignoreCase = true) &&
@@ -123,11 +146,14 @@ internal class HammerPressFlow(
 
         // Give the whole-screen walk only a short grace: a warm tree answers in tens of ms,
         // a cold one (Douyin: ~1100 nodes, 1.4-5 s) must not hold the sheet back.
-        val graceMs = if (seedText != null) SEED_GRACE_MS else WALK_GRACE_MS
-        val prefetched = withTimeoutOrNull(graceMs) { prefetch.await() }
-        val wholeScreenNodes = prefetched.takeIf { !it.isNullOrEmpty() }
+        val remainingBeforeWords = (a11yDeadline - SystemClock.uptimeMillis()).coerceAtLeast(0L)
+        val graceMs = minOf(if (seedText != null) SEED_GRACE_MS else WALK_GRACE_MS, remainingBeforeWords)
+        val prefetched = if (!a11yTimedOut && graceMs > 0) {
+            withTimeoutOrNull(graceMs) { prefetch.await() }
+        } else null
+        val wholeScreenNodes = if (a11yTimedOut) null else prefetched.takeIf { !it.isNullOrEmpty() }
         var wordNodes: List<HammerNode> = emptyList()
-        if (!imagePress) {
+        if (!imagePress && !a11yTimedOut) {
             wordNodes = when {
                 wholeScreenNodes != null -> wholeScreenNodes.filter { coversMostOfBand(it.bound, target) }
                 seedText != null -> listOf(
@@ -138,13 +164,35 @@ internal class HammerPressFlow(
                         inRect = true,
                     )
                 )
-                else -> runSuspendCatching {
-                    HammerTextExtractor.collect(
-                        service, target, x, y,
-                        includeOutside = false, walkBounds = target,
-                    )
-                }.getOrDefault(emptyList()).filter { coversMostOfBand(it.bound, target) }
+                else -> {
+                    val remaining = a11yDeadline - SystemClock.uptimeMillis()
+                    if (remaining <= 0) {
+                        a11yTimedOut = true
+                        emptyList()
+                    } else {
+                        val collected = withTimeoutOrNull(remaining) {
+                            runSuspendCatching {
+                                HammerTextExtractor.collect(
+                                    service, target, x, y,
+                                    includeOutside = false, walkBounds = target,
+                                )
+                            }
+                        }
+                        if (collected == null) {
+                            a11yTimedOut = true
+                            emptyList()
+                        } else {
+                            collected.getOrNull().orEmpty()
+                                .filter { coversMostOfBand(it.bound, target) }
+                        }
+                    }
+                }
             }
+        }
+        if (a11yTimedOut) {
+            Log.d(TAG, "accessibility timed out after ${a11yTimeoutMs}ms; falling back to OCR")
+            prefetch.cancel()
+            if (this.prefetch === prefetch) this.prefetch = null
         }
 
         var words: List<String>? = null
@@ -221,7 +269,7 @@ internal class HammerPressFlow(
         target: Rect,
         pressY: Int,
     ) {
-        if (wholeScreenNodes != null) return
+        if (wholeScreenNodes != null || prefetch.isCancelled) return
         val publish: suspend () -> Boolean = {
             val nodes = runSuspendCatching { prefetch.await() }.getOrDefault(emptyList())
             val current = HammerSession.allLines
@@ -291,7 +339,7 @@ internal class HammerPressFlow(
         }
     }
 
-    private companion object {
+    companion object {
         const val TAG = "HammerPressFlow"
         const val MIN_PRESS_RECT_PX = 16
         const val WALK_GRACE_MS = 120L
@@ -300,5 +348,11 @@ internal class HammerPressFlow(
         const val PREFETCH_NODE_BUDGET = 480
         const val PREFETCH_BUDGET_MS = 600
         const val SOURCE_A11Y = "a11y"
+
+        /** Milliseconds the accessibility walk may take before the press falls back to OCR. */
+        const val KEY_A11Y_TIMEOUT_MS = "press_a11y_timeout_ms"
+        const val DEFAULT_A11Y_TIMEOUT_MS = 3_000
+        const val MIN_A11Y_TIMEOUT_MS = 1_000
+        const val MAX_A11Y_TIMEOUT_MS = 10_000
     }
 }

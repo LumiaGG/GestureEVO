@@ -1566,6 +1566,9 @@
     <string name="press_settings_major_title">接触面积阈值</string>
     <string name="press_settings_confirm_frames_title">确认帧数</string>
     <string name="press_settings_confirm_frames_value">%1$d 帧（约 %2$d ms）</string>
+    <string name="press_settings_a11y_timeout_title">无障碍取词超时</string>
+    <string name="press_settings_a11y_timeout_summary">节点遍历超过这个时间就改用截图 OCR，不再继续等待</string>
+    <string name="press_settings_a11y_timeout_value">%1$d 秒</string>
     <string name="press_settings_value">%1$d</string>
     <string name="press_settings_restore_done">已恢复默认值</string>
     <string name="hammer_a11y_cursor">光标</string>

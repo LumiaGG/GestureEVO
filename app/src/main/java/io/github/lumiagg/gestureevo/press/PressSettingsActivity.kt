@@ -9,6 +9,7 @@ import com.google.android.material.snackbar.Snackbar
 import io.github.lumiagg.gestureevo.R
 import io.github.lumiagg.gestureevo.databinding.ActivityPressSettingsBinding
 import io.github.lumiagg.gestureevo.inspire.HammerAppearance
+import io.github.lumiagg.gestureevo.inspire.hammer.HammerPressFlow
 import io.github.lumiagg.gestureevo.utils.readKey
 import io.github.lumiagg.gestureevo.utils.saveKey
 import io.github.lumiagg.gestureevo.utils.settingsStore
@@ -53,6 +54,21 @@ class PressSettingsActivity : AppCompatActivity() {
 
     private fun bindSliders(preferences: Preferences) {
         val defaults = PressConfig()
+        val a11yTimeout = preferences.readKey(
+            HammerPressFlow.KEY_A11Y_TIMEOUT_MS,
+            HammerPressFlow.DEFAULT_A11Y_TIMEOUT_MS,
+        )
+        bindSlider(
+            slider = binding.a11yTimeoutSlider,
+            initial = a11yTimeout / MILLIS_PER_SECOND,
+            render = { value ->
+                binding.a11yTimeoutValue.text =
+                    getString(R.string.press_settings_a11y_timeout_value, value)
+            },
+            save = { value ->
+                settingsStore.saveKey(HammerPressFlow.KEY_A11Y_TIMEOUT_MS, value * MILLIS_PER_SECOND)
+            },
+        )
         bindSlider(
             slider = binding.pressureSlider,
             initial = preferences.readKey(PressController.KEY_PRESSURE_THRESHOLD, defaults.pressureThreshold),
@@ -116,6 +132,12 @@ class PressSettingsActivity : AppCompatActivity() {
         binding.majorValue.text = getString(R.string.press_settings_value, defaults.majorThreshold)
         binding.framesSlider.value = defaults.confirmFrames.toFloat()
         binding.framesValue.text = framesText(defaults.confirmFrames)
+        binding.a11yTimeoutSlider.value =
+            (HammerPressFlow.DEFAULT_A11Y_TIMEOUT_MS / MILLIS_PER_SECOND).toFloat()
+        binding.a11yTimeoutValue.text = getString(
+            R.string.press_settings_a11y_timeout_value,
+            HammerPressFlow.DEFAULT_A11Y_TIMEOUT_MS / MILLIS_PER_SECOND,
+        )
         binding.sideInsetSlider.value = HammerAppearance.DEFAULT_SIDE_INSET_DP.toFloat()
         HammerAppearance.sideInsetDp = HammerAppearance.DEFAULT_SIDE_INSET_DP
         binding.sideInsetValue.text = getString(
@@ -126,6 +148,10 @@ class PressSettingsActivity : AppCompatActivity() {
             settingsStore.saveKey(PressController.KEY_PRESSURE_THRESHOLD, defaults.pressureThreshold)
             settingsStore.saveKey(PressController.KEY_MAJOR_THRESHOLD, defaults.majorThreshold)
             settingsStore.saveKey(PressController.KEY_CONFIRM_FRAMES, defaults.confirmFrames)
+            settingsStore.saveKey(
+                HammerPressFlow.KEY_A11Y_TIMEOUT_MS,
+                HammerPressFlow.DEFAULT_A11Y_TIMEOUT_MS,
+            )
             settingsStore.saveKey(HammerAppearance.KEY_SIDE_INSET_DP, HammerAppearance.DEFAULT_SIDE_INSET_DP)
             Snackbar.make(binding.root, R.string.press_settings_restore_done, Snackbar.LENGTH_SHORT).show()
         }
@@ -141,5 +167,6 @@ class PressSettingsActivity : AppCompatActivity() {
     private companion object {
         /** One evdev frame at 125 Hz. */
         const val FRAME_INTERVAL_MS = 8
+        const val MILLIS_PER_SECOND = 1_000
     }
 }
