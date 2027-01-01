@@ -10,6 +10,9 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.core.graphics.toRect
 import io.github.lumiagg.gestureevo.gesture.GestureService
+import io.github.lumiagg.gestureevo.inspire.AccessibilityTextEntry
+import io.github.lumiagg.gestureevo.inspire.accessibilityNodeText
+import io.github.lumiagg.gestureevo.inspire.preferredAccessibilityTextIndices
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -30,11 +33,14 @@ internal data class PointHit(
 /**
  * Accessibility-side text extraction for press-to-BigBang.
  *
- * This is deliberately separate from [io.github.lumiagg.gestureevo.inspire] own selection reader:
- * a chat app marks message bubbles as not visible to the user and puts their text in
- * contentDescription, so the Big Bang walk ignores visibility, reads descriptions and keeps
- * per-character boxes only for the pressed node. GestureEVO's selector needs none of that and
- * keeps its existing behaviour.
+ * The walk is deliberately separate from [io.github.lumiagg.gestureevo.inspire]'s selection
+ * reader, but uses its text policy and hierarchy preference: only real text (or views that
+ * expose static text through contentDescription) is read, image/button spoken labels are
+ * dropped, and a container summary that its descendants reproduce is replaced by them.
+ * One deliberate exception: a message bubble more often than not is marked invisible and
+ * carries its text in contentDescription, so an invisible node without native text is still
+ * read when that description passes the same policy. Per-character boxes are kept only for
+ * the pressed node.
  */
 internal object HammerTextExtractor {
     private const val TAG = "HammerText"
@@ -81,9 +87,7 @@ internal object HammerTextExtractor {
                     bestBound = Rect(bounds)
                     bestClass = node.className?.toString().orEmpty()
                 }
-                val label = (node.text?.toString()?.takeIf { it.isNotEmpty() }
-                    ?: node.contentDescription?.toString()?.takeIf { it.isNotEmpty() })
-                val text = label?.let { stripA11yRole(it, stripPrefix = true) }
+                val text = readableText(node)?.let { stripA11yRole(it, stripPrefix = true) }
                 if (!text.isNullOrEmpty() && area < seedArea) {
                     seedArea = area
                     seedText = text
@@ -126,68 +130,92 @@ internal object HammerTextExtractor {
         val startedAt = SystemClock.uptimeMillis()
         val roots = windowRoots(service)
         val pending = ArrayDeque<NodeFrame>()
-        roots.forEach { pending.addLast(NodeFrame(it, 0)) }
-        val collected = ArrayList<HammerNode>()
-        var visited = 0
+        roots.forEach { pending.addLast(NodeFrame(it, 0, null)) }
+        val visited = ArrayList<NodeFrame>()
+        val texts = ArrayList<String?>()
+        val candidates = ArrayList<HammerNode?>()
         var truncated = false
         val startX = pressX
         val startY = pressY
         while (pending.isNotEmpty()) {
             currentCoroutineContext().ensureActive()
-            if (maxNodes > 0 && visited >= maxNodes) { truncated = true; break }
+            if (maxNodes > 0 && visited.size >= maxNodes) { truncated = true; break }
             if (maxDurationMs > 0 && SystemClock.uptimeMillis() - startedAt >= maxDurationMs) {
                 truncated = true; break
             }
-            val (node, depth) = pending.removeFirst()
-            visited++
+            val frame = pending.removeFirst()
+            val node = frame.node
+            val depth = frame.depth
+            val index = visited.size
+            visited.add(frame)
             val bounds = Rect().also(node::getBoundsInScreen)
             if (bounds.width() <= 0 || bounds.height() <= 0) {
-                if (depth < MAX_DEPTH) pushChildren(node, depth, pending, null)
+                texts.add(null)
+                candidates.add(null)
+                if (depth < MAX_DEPTH) pushChildren(node, depth, pending, -1, index)
                 continue
             }
             val inside = Rect.intersects(rect, bounds) || rect.contains(bounds)
             val text = readableText(node)
+            texts.add(text)
+            var candidate: HammerNode? = null
             if (text != null && (inside || includeOutside)) {
                 val pressed = startX >= 0 && startY >= 0 && bounds.contains(startX, startY)
                 val charBounds = if (pressed && node.text != null) {
                     characterBounds(node, text)
                 } else null
-                collected.add(HammerNode(Rect(bounds), text, charBounds, inside))
+                candidate = HammerNode(Rect(bounds), text, charBounds, inside)
             }
+            candidates.add(candidate)
             if (depth >= MAX_DEPTH) continue
-            val descend = walkBounds == null || bounds.width() <= 0 || bounds.height() <= 0 ||
-                Rect.intersects(bounds, walkBounds)
+            val descend = walkBounds == null || Rect.intersects(bounds, walkBounds)
             if (descend) {
-                val priority = if (startX >= 0 && startY >= 0 && bounds.contains(startX, startY)) {
-                    smallestChildAt(node, startX, startY)
-                } else null
-                pushChildren(node, depth, pending, priority)
+                val priorityIndex = if (startX >= 0 && startY >= 0 && bounds.contains(startX, startY)) {
+                    smallestChildIndexAt(node, startX, startY)
+                } else -1
+                pushChildren(node, depth, pending, priorityIndex, index)
             }
         }
-        if (truncated) Log.d(TAG, "walk capped at nodes=$maxNodes ms=$maxDurationMs visited=$visited")
+        if (truncated) Log.d(TAG, "walk capped at nodes=$maxNodes ms=$maxDurationMs visited=${visited.size}")
+        // The original selector runs this over the whole visited tree before applying the
+        // selection, so a container summary never leaks past the deeper text that replaced it.
+        val entries = texts.mapIndexed { index, text ->
+            AccessibilityTextEntry(visited[index].parentIndex, text, text != null)
+        }
+        val collected = preferredAccessibilityTextIndices(entries).mapNotNull(candidates::get)
         deduplicate(collected).sortedWith(compareBy({ it.bound.top }, { it.bound.left }))
     }
 
-    private data class NodeFrame(val node: AccessibilityNodeInfo, val depth: Int)
+    private data class NodeFrame(
+        val node: AccessibilityNodeInfo,
+        val depth: Int,
+        val parentIndex: Int?,
+    )
 
     private fun pushChildren(
         node: AccessibilityNodeInfo,
         depth: Int,
         pending: ArrayDeque<NodeFrame>,
-        priority: AccessibilityNodeInfo?,
+        priorityIndex: Int,
+        parentIndex: Int,
     ) {
         val count = min(node.childCount, MAX_CHILDREN)
         val children = ArrayList<AccessibilityNodeInfo>(count)
         for (i in 0 until count) node.getChild(i)?.let(children::add)
-        priority?.let { pending.addFirst(NodeFrame(it, depth + 1)) }
-        for (child in children) {
-            if (child !== priority) pending.addLast(NodeFrame(child, depth + 1))
+        val priority = if (priorityIndex in children.indices) priorityIndex else -1
+        if (priority >= 0) {
+            pending.addFirst(NodeFrame(children[priority], depth + 1, parentIndex))
+        }
+        for (i in children.indices) {
+            if (i != priority) {
+                pending.addLast(NodeFrame(children[i], depth + 1, parentIndex))
+            }
         }
     }
 
-    /** Smallest child whose bounds contain the press point, so a capped walk still covers it. */
-    private fun smallestChildAt(node: AccessibilityNodeInfo, x: Int, y: Int): AccessibilityNodeInfo? {
-        var best: AccessibilityNodeInfo? = null
+    /** Index of the smallest child containing the point, so a capped walk still covers it. */
+    private fun smallestChildIndexAt(node: AccessibilityNodeInfo, x: Int, y: Int): Int {
+        var best = -1
         var bestArea = Int.MAX_VALUE
         val bounds = Rect()
         val count = min(node.childCount, MAX_CHILDREN)
@@ -197,17 +225,35 @@ internal object HammerTextExtractor {
             val area = bounds.width() * bounds.height()
             if (area in 1 until bestArea && bounds.contains(x, y)) {
                 bestArea = area
-                best = child
+                best = i
             }
         }
         return best
     }
 
-    /** `text` alone misses chat bubbles; read contentDescription too and drop accessibility role words. */
+    /**
+     * Same policy as the selector: image labels and control descriptions are spoken UI, not
+     * visible text. Chat bubbles that expose their only text through contentDescription are
+     * read even when the app marks them invisible.
+     */
     private fun readableText(node: AccessibilityNodeInfo): String? {
-        val raw = node.text?.takeIf { it.isNotEmpty() }
-            ?: node.contentDescription?.takeIf { it.isNotEmpty() }
-            ?: return null
+        val nativeText = node.text
+        if (!node.isVisibleToUser && !nativeText.isNullOrEmpty()) return null
+        val textGranularities = AccessibilityNodeInfo.MOVEMENT_GRANULARITY_CHARACTER or
+            AccessibilityNodeInfo.MOVEMENT_GRANULARITY_WORD
+        val supportsTextSelection = node.isEditable ||
+            (node.movementGranularities and textGranularities) != 0 ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && node.isTextSelectable)
+        val raw = accessibilityNodeText(
+            text = nativeText,
+            description = node.contentDescription,
+            className = node.className,
+            isClickable = node.isClickable,
+            isLongClickable = node.isLongClickable,
+            isCheckable = node.isCheckable,
+            isScrollable = node.isScrollable,
+            hasTextSelection = supportsTextSelection,
+        ) ?: return null
         return stripA11yRole(raw.toString()).takeIf { it.isNotEmpty() }
     }
 
