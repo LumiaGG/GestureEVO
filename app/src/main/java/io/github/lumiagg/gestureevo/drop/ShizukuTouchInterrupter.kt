@@ -77,4 +77,45 @@ internal class ShizukuTouchInterrupter {
         val top = task.javaClass.getField("topActivity").get(task) as? ComponentName ?: return false
         return top.packageName == packageName && task.javaClass.getField("displayId").getInt(task) == displayId
     }
+
+    /**
+     * Ends the gesture an app is holding with DOWN followed by CANCEL, without a drag session.
+     * Press-to-BigBang uses this so the app's own long press cannot fire alongside the sheet.
+     *
+     * Both events reuse the real finger-down timestamp: a fresh timestamp pair reads as a
+     * second tap to apps that track click state (QQ showed its long-text preview).
+     */
+    fun injectGestureCancel(x: Float, y: Float, downTime: Long): Boolean {
+        if (!x.isFinite() || !y.isFinite() || x < 0 || y < 0) return false
+        val identity = Binder.clearCallingIdentity()
+        return try {
+            val api = input
+            val now = SystemClock.uptimeMillis()
+            val start = if (downTime in 1 until now) downTime else now
+            fun inject(action: Int): Boolean {
+                val properties = arrayOf(MotionEvent.PointerProperties().apply {
+                    id = 0
+                    toolType = MotionEvent.TOOL_TYPE_FINGER
+                })
+                val coordinates = arrayOf(MotionEvent.PointerCoords().apply {
+                    this.x = x
+                    this.y = y
+                    pressure = 1f
+                    size = 1f
+                })
+                val event = MotionEvent.obtain(start, if (action == MotionEvent.ACTION_DOWN) start else start + 1, action, 1,
+                    properties, coordinates, 0, 0, 1f, 1f, -1, 0,
+                    InputDevice.SOURCE_TOUCHSCREEN, 0)
+                return try {
+                    api.inject.invoke(api.manager, event, 2 /* WAIT_FOR_FINISH */) as Boolean
+                } finally { event.recycle() }
+            }
+            val down = inject(MotionEvent.ACTION_DOWN)
+            val cancel = inject(MotionEvent.ACTION_CANCEL)
+            down && cancel
+        } catch (error: Exception) {
+            Log.w("EVO-TouchBlock", "shizuku_gesture_cancel_failed type=${(error.cause ?: error).javaClass.simpleName}")
+            false
+        } finally { Binder.restoreCallingIdentity(identity) }
+    }
 }

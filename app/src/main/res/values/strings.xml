@@ -1519,4 +1519,6 @@
     <string name="fullscreen_overlay_compatibility_open_settings">前往设置</string>
     <string name="fullscreen_overlay_compatibility_acknowledge">知道了</string>
     <string name="fullscreen_overlay_compatibility_enable">启用兼容模式</string>
+    <string name="press_status_unavailable">无法读取触摸流，请检查 Shizuku 授权</string>
+    <string name="press_status_disconnected">触摸流已断开，正在重连</string>
 </resources>

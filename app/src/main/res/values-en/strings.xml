@@ -1518,4 +1518,6 @@ Create a rule or import templates to get started</string>
     <string name="fullscreen_overlay_compatibility_open_settings">Go to settings</string>
     <string name="fullscreen_overlay_compatibility_acknowledge">Got it</string>
     <string name="fullscreen_overlay_compatibility_enable">Enable compatibility mode</string>
+    <string name="press_status_unavailable">Cannot read the touch stream; check Shizuku authorization</string>
+    <string name="press_status_disconnected">Touch stream disconnected; reconnecting</string>
 </resources>

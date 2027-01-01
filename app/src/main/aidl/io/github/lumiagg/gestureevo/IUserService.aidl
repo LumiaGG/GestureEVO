@@ -17,4 +17,6 @@ interface IUserService {
     void closeTouchStream(String token) = 7;
     boolean interruptTouchForDrag(String token, String sourcePackage, float x, float y,
         int displayId, long deadlineUptimeMs, ITouchInterruptionGuard guard) = 8;
+    // Ends the gesture the app is holding: DOWN followed by CANCEL at the press point.
+    boolean injectGestureCancel(float x, float y, long downTime) = 9;
 }
