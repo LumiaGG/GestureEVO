@@ -14,6 +14,7 @@ import io.github.lumiagg.gestureevo.utils.readKey
 import io.github.lumiagg.gestureevo.utils.removeKey
 import io.github.lumiagg.gestureevo.utils.settingsStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -92,6 +93,56 @@ object PinPoolStore {
             getPinPoolDao().insert(item.toModel())
             item
         }
+
+    /** Replaces the image of an existing Pin; the Pin keeps its id, position and reminder. */
+    suspend fun replaceImagePin(
+        context: Context,
+        targetId: String,
+        bitmap: Bitmap,
+    ): PinReplaceResult =
+        withContext(Dispatchers.IO) {
+            ensureMigrated(context)
+            val existing = getPinPoolDao().findById(targetId)?.toItem()
+            if (existing != null && existing.type != PinType.IMAGE) {
+                return@withContext PinReplaceResult.FAILED
+            }
+            // A Pin that is gone keeps the edit as a new Pin instead of dropping it.
+            existing?.let { switchPinImage(context, it, bitmap) }
+                ?: addImagePin(context, bitmap)?.let { PinReplaceResult.RECREATED }
+                ?: PinReplaceResult.FAILED
+        }
+
+    /** Returns null when the Pin disappeared while its replacement was being written. */
+    private suspend fun switchPinImage(
+        context: Context,
+        existing: PinPoolItem,
+        bitmap: Bitmap,
+    ): PinReplaceResult? {
+        val dir = pinImageDir(context).apply { mkdirs() }
+        val file = writePinImageFile(dir, "pin_${UUID.randomUUID()}.png") { image ->
+            FileOutputStream(image).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        } ?: return PinReplaceResult.FAILED
+        val contentHash = if (existing.contentHash.isNotEmpty()) {
+            bitmapFingerprint(bitmap)
+        } else {
+            existing.contentHash
+        }
+        // The row is the commit point. Once the image is on disk the switch must run to the end.
+        val taken = try {
+            withContext(NonCancellable) {
+                commitPinImageFile(file) { image ->
+                    getPinPoolDao().updateImage(existing.id, image.path, contentHash)
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return PinReplaceResult.FAILED
+        }
+        if (!taken) return null
+        deletePinImageFile(dir, existing.imagePath)
+        return PinReplaceResult.REPLACED
+    }
 
     suspend fun addScreenContentImageIfEnabled(
         context: Context,

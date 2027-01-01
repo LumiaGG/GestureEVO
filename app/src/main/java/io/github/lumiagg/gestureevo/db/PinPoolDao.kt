@@ -44,6 +44,12 @@ interface PinPoolDao {
     @Update
     suspend fun update(model: PinPoolModel)
 
+    @Query(
+        "UPDATE PinPoolItem SET imagePath = :imagePath, contentHash = :contentHash " +
+            "WHERE id = :id AND type = 'IMAGE'"
+    )
+    suspend fun updateImage(id: String, imagePath: String, contentHash: String): Int
+
     @Query("DELETE FROM PinPoolItem WHERE id = :id")
     suspend fun deleteById(id: String)
 
