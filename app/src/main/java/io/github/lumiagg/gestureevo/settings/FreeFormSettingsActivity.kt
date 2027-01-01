@@ -4,6 +4,7 @@ import FreeFormUtils.getHeight
 import FreeFormUtils.getLeft
 import FreeFormUtils.getTop
 import FreeFormUtils.getWidth
+import FreeFormUtils.isHonorScaleCompensationEnabled
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.RectF
@@ -20,6 +21,7 @@ import androidx.lifecycle.lifecycleScope
 import io.github.lumiagg.gestureevo.R
 import io.github.lumiagg.gestureevo.databinding.ActivityFreeFormSettingsBinding
 import io.github.lumiagg.gestureevo.settings.ui.ResizableRectangleView
+import io.github.lumiagg.gestureevo.utils.Rom
 import io.github.lumiagg.gestureevo.utils.ScreenUtil
 import io.github.lumiagg.gestureevo.utils.dp2px
 import io.github.lumiagg.gestureevo.utils.px2dp
@@ -47,6 +49,8 @@ class FreeFormSettingsActivity : AppCompatActivity() {
         const val KEY_USE_MI_WINDOW = "use_mi_window"
         const val KEY_FREEFORM_CODE = "freeform_code"
         const val KEY_FREEFORM_FOLLOW_TRIGGER_SIDE = "freeform_follow_trigger_side"
+
+        const val KEY_HONOR_FREEFORM_SCALE_COMPENSATION = "honor_freeform_scale_compensation"
 
         // Base preference keys
         const val KEY_WIDTH = "freeform_width_dp"
@@ -143,6 +147,7 @@ class FreeFormSettingsActivity : AppCompatActivity() {
 
         // Initialize dropdown menu
         setupDropdownMenu()
+        updateHonorScaleCompensationSwitch()
 
         // Initialize rectangle position
         updateResizableRectangle()
@@ -152,6 +157,24 @@ class FreeFormSettingsActivity : AppCompatActivity() {
 
         // Update disabled state
         updateSizeAdjustmentDisabledState()
+    }
+
+    private suspend fun updateHonorScaleCompensationSwitch() {
+        if (!Rom.isHonorDevice()) return
+
+        val enabled = isHonorScaleCompensationEnabled(
+            settingsStore, _orientation.value == Configuration.ORIENTATION_PORTRAIT
+        )
+        binding.honorScaleCompensationSwitch.apply {
+            setOnCheckedChangeListener(null)
+            isChecked = enabled
+            setOnCheckedChangeListener { _, isChecked ->
+                lifecycleScope.launch {
+                    settingsStore.saveKey(KEY_HONOR_FREEFORM_SCALE_COMPENSATION, isChecked)
+                }
+            }
+        }
+        binding.honorScaleCompensationRow.visibility = View.VISIBLE
     }
 
     private suspend fun setupDropdownMenu() {

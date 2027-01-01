@@ -117,6 +117,20 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             app:settingsRowTitle="@string/freeform_settings_mode_title" />
+          <io.github.lumiagg.gestureevo.settings.ui.SettingsSwitchRow
+            android:id="@+id/honorScaleCompensationRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:visibility="gone"
+            app:settingsRowTitle="@string/freeform_settings_honor_scale_compensation"
+            app:settingsRowSummary="@string/freeform_settings_honor_scale_compensation_desc">
+            <com.google.android.material.materialswitch.MaterialSwitch
+              android:id="@+id/honorScaleCompensationSwitch"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:saveEnabled="false" />
+          </io.github.lumiagg.gestureevo.settings.ui.SettingsSwitchRow>
         </LinearLayout>
       </io.github.lumiagg.gestureevo.settings.ui.SettingsSectionCard>
       <io.github.lumiagg.gestureevo.settings.ui.SettingsSectionCard

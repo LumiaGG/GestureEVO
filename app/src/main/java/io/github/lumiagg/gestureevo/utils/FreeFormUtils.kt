@@ -7,15 +7,18 @@ import androidx.datastore.preferences.core.Preferences
 import io.github.lumiagg.gestureevo.gesture.TriggerSide
 import io.github.lumiagg.gestureevo.settings.FreeFormSettingsActivity
 import io.github.lumiagg.gestureevo.settings.FreeFormSettingsActivity.Companion.KEY_FREEFORM_FOLLOW_TRIGGER_SIDE
+import io.github.lumiagg.gestureevo.settings.FreeFormSettingsActivity.Companion.KEY_HONOR_FREEFORM_SCALE_COMPENSATION
 import io.github.lumiagg.gestureevo.utils.Rom
 import io.github.lumiagg.gestureevo.utils.ScreenUtil
 import io.github.lumiagg.gestureevo.utils.dp2px
 import io.github.lumiagg.gestureevo.utils.readKey
+import kotlin.math.roundToInt
 
 
 object FreeFormUtils {
     // 20mm safe margin converted to dp (20mm / 25.4mm/in * 160dp/in ≈ 126dp)
     const val MIN_BOTTOM_MARGIN_DP = 126
+    private const val HONOR_FREEFORM_PORTRAIT_SCALE = 0.79
 
     suspend fun getRect(
         context: Context,
@@ -58,9 +61,26 @@ object FreeFormUtils {
             return Rect(left, top, left + launchW, top + launchH)
         }
 
-        val bounds = Rect(left, top, left + w, top + h)
-        return fitRectOnScreen(bounds, screenWidth, screenHeight, statusBarHeight, bottomMargin)
+        val visibleBounds = fitRectOnScreen(
+            Rect(left, top, left + w, top + h), screenWidth, screenHeight, statusBarHeight, bottomMargin
+        )
+        if (isHonorScaleCompensationEnabled(settingsStore, isPortrait)) {
+            // MagicOS 11 scales the task from its top-left. Fit the visible bounds before expanding the task.
+            val launchWidth = (visibleBounds.width() / HONOR_FREEFORM_PORTRAIT_SCALE).roundToInt()
+            val launchHeight = (visibleBounds.height() / HONOR_FREEFORM_PORTRAIT_SCALE).roundToInt()
+            visibleBounds.right = visibleBounds.left + launchWidth
+            visibleBounds.bottom = visibleBounds.top + launchHeight
+        }
+        return visibleBounds
     }
+
+    suspend fun isHonorScaleCompensationEnabled(
+        settingsStore: DataStore<Preferences>,
+        isPortrait: Boolean,
+    ): Boolean = Rom.isHonorDevice() && settingsStore.readKey(
+        KEY_HONOR_FREEFORM_SCALE_COMPENSATION,
+        isPortrait && Rom.hasHonorFreeformPortraitScale(),
+    )
 
     suspend fun getWidth(orientation: Int, settingsStore: DataStore<Preferences>): Int {
         val defaultValue = if (orientation == Configuration.ORIENTATION_PORTRAIT) 230 else 200

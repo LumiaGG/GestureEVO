@@ -152,6 +152,11 @@ object Rom {
         isOppoDeviceCached || isRealmeDeviceCached || isOnePlusDeviceCached
     fun isOriginOS(): Boolean = isOriginOSCached
 
+    fun isHonorDevice(): Boolean = manufacturer == "honor" || brand == "honor"
+
+    fun hasHonorFreeformPortraitScale(): Boolean =
+        Build.MODEL.equals("PTP-AN10", ignoreCase = true) && Build.VERSION.SDK_INT == 37
+
     suspend fun isMiui13Plus(context: Context): Boolean = checkRom(context).isMiui13Plus()
     suspend fun isHuawei(context: Context): Boolean = checkRom(context).isHuawei()
 

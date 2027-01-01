@@ -876,6 +876,8 @@
     <string name="data_restore_success_title">Restore complete</string>
     <string name="data_restore_success_message">All data has been restored successfully. Please restart the app for changes to take effect.</string>
     <string name="data_backup_rebuild_done">Rebuild completed</string>
+    <string name="freeform_settings_honor_scale_compensation">HONOR freeform scaling compensation</string>
+    <string name="freeform_settings_honor_scale_compensation_desc">Enable this if freeform windows appear too small or shifted toward the top left.</string>
     <string name="freeform_mode_default">Default mode</string>
     <string name="freeform_mode_1">Mode 1</string>
     <string name="freeform_mode_2_oppo">Mode 2 (ColorOS)</string>

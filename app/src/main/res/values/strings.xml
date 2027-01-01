@@ -975,6 +975,8 @@
     <string name="data_restore_success_title">恢复成功</string>
     <string name="data_restore_success_message">所有数据已成功恢复。建议重启应用以确保所有更改生效。</string>
     <string name="data_backup_rebuild_done">重建完成</string>
+    <string name="freeform_settings_honor_scale_compensation">荣耀小窗缩放补偿</string>
+    <string name="freeform_settings_honor_scale_compensation_desc">小窗实际显示偏小或偏向左上角时，可开启补偿。</string>
     <string name="freeform_mode_default">默认模式</string>
     <string name="freeform_mode_1">模式1</string>
     <string name="freeform_mode_2_oppo">模式2(ColorOS)</string>
