@@ -42,6 +42,7 @@ import kotlinx.coroutines.withContext
 internal class GlobalPressDragSource(
     private val context: Context,
     private val scope: CoroutineScope,
+    private val input: TouchInputSource,
     private val capture: PressContentCapture,
     private val panel: () -> ContentDragTarget?,
 ) {
@@ -72,7 +73,6 @@ internal class GlobalPressDragSource(
     private var captureY = 0f
     private var latestX = 0f
     private var latestY = 0f
-    private val input = TouchInputSource(context, scope)
     private val inputListener = object : TouchInputSource.Listener {
         override fun onPointer(event: TouchInputSource.PointerEvent) =
             onPointer(event.action, event.x, event.y, event.eventTime)

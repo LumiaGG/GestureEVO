@@ -34,6 +34,7 @@ import kotlinx.coroutines.withTimeout
 class PressController(
     private val context: Context,
     private val scope: CoroutineScope,
+    private val input: TouchInputSource,
 ) {
     /** Fired for every accepted press, on the main thread, with screen pixels. */
     var onPressRequested: (x: Int, y: Int) -> Unit = { _, _ -> }
@@ -55,7 +56,6 @@ class PressController(
     private val _status = MutableStateFlow<Status>(Status.Stopped)
     val status: StateFlow<Status> = _status.asStateFlow()
 
-    private val input = TouchInputSource(context.applicationContext, scope)
     private val detector = PressDetector()
     private val powerManager: PowerManager? = context.getSystemService(PowerManager::class.java)
     private val keyguardManager: KeyguardManager? = context.getSystemService(KeyguardManager::class.java)
@@ -103,6 +103,16 @@ class PressController(
                 )
             }.distinctUntilChanged().collect(::apply)
         }
+    }
+
+    /** Stops following settings and leaves the shared hub; called when the service dies. */
+    fun close() {
+        settingsJob?.cancel()
+        settingsJob = null
+        enabled = false
+        input.unsubscribe(SUBSCRIBER)
+        detector.reset()
+        _status.value = Status.Stopped
     }
 
     private fun apply(settings: Settings) {

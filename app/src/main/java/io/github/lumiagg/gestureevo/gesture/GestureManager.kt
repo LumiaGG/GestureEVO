@@ -106,7 +106,9 @@ class GestureManager(
     private val inspireFloatingLazy = lazy { InspireFloating(gestureService) }
     private val inspireFloating: InspireFloating
         get() = inspireFloatingLazy.value
-    private val pressController by lazy { PressController(gestureService, lifecycleScope) }
+    private val pressController by lazy {
+        PressController(gestureService, lifecycleScope, gestureService.touchInput)
+    }
     private val hammerPressFlowLazy = lazy { HammerPressFlow(gestureService, lifecycleScope) }
     private val pointerFloatingLazy = lazy { PointerFloating(gestureService) }
     private val pointerFloating: PointerFloating
@@ -803,6 +805,7 @@ class GestureManager(
     fun destroy() {
         hideSideAppIndex()
         pointerLinks.stop()
+        pressController.close()
         if (hammerPressFlowLazy.isInitialized()) hammerPressFlowLazy.value.cancel()
         interactionMode = InteractionMode.NORMAL
         freeTriggerFloating.destroy()

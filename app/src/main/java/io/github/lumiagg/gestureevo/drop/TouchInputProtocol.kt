@@ -9,6 +9,8 @@ internal object TouchInputProtocol {
             properties != null && properties and 2L != 0L
         }.mapNotNull { Regex("H: Handlers=.*?\\b(event\\d+)\\b").find(it)?.groupValues?.get(1) }.toSet()
         val headers = Regex("(?m)^add device \\d+: (/dev/input/(event\\d+))[ \\t]*\\r?$").findAll(ranges).toList()
+        var best: Device? = null
+        var bestRank = -1
         for ((index, header) in headers.withIndex()) {
             val path = header.groupValues[1]
             val block = ranges.substring(header.range.last + 1, headers.getOrNull(index + 1)?.range?.first ?: ranges.length)
@@ -22,9 +24,18 @@ internal object TouchInputProtocol {
             val x = axis("ABS_MT_POSITION_X") ?: continue
             val y = axis("ABS_MT_POSITION_Y") ?: continue
             if (x.second <= x.first || y.second <= y.first || !block.contains("ABS_MT_TRACKING_ID") || !block.contains("ABS_MT_SLOT")) continue
-            return Device(path, x.first, x.second, y.first, y.second)
+            // Other direct devices (a paired watch or band acting as a touchpad) can appear
+            // before the phone panel. Prefer one that reports the axes press-to-BigBang
+            // relies on, falling back to the first usable panel for drag-only setups.
+            val rank = (if (block.contains("ABS_MT_PRESSURE")) 2 else 0) +
+                (if (block.contains("ABS_MT_TOUCH_MAJOR")) 1 else 0)
+            if (rank > bestRank) {
+                bestRank = rank
+                best = Device(path, x.first, x.second, y.first, y.second)
+                if (rank == 3) break
+            }
         }
-        return null
+        return best
     }
     fun eventTime(line: String, now: Long): Long? {
         val timestamp = Regex("\\[\\s*(\\d+)\\.(\\d+)\\]").find(line) ?: return null

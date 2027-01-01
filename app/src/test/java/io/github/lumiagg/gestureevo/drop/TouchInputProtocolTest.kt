@@ -71,6 +71,42 @@ class TouchInputProtocolTest {
         assertNull(TouchInputProtocol.discover(falseInventory, screenOnly.replace("INPUT_PROP_DIRECT", "INPUT_PROP_POINTER")))
     }
 
+    @Test fun prefersPressurePanelOverDirectBluetoothBandTouchpad() {
+        val ranges = """
+            add device 1: /dev/input/event12
+              name:     "Xiaomi Smart Band 11 D55A Touchpad"
+              events:
+                KEY (0001): BTN_MISC BTN_1 BTN_TOUCH
+                ABS (0003): ABS_X : value 0, min 0, max 1000, fuzz 0
+                            ABS_Y : value 0, min 0, max 1000, fuzz 0
+              input props:
+                <none>
+            add device 2: /dev/input/event11
+              name:     "Xiaomi Smart Band 11 D55A"
+              events:
+                KEY (0001): BTN_TOUCH
+                ABS (0003): ABS_MT_SLOT : value 0, min 0, max 9, fuzz 0
+                            ABS_MT_POSITION_X : value 0, min 0, max 1000, fuzz 0
+                            ABS_MT_POSITION_Y : value 0, min 0, max 1000, fuzz 0
+                            ABS_MT_TRACKING_ID : value 0, min 0, max 65535, fuzz 0
+              input props:
+                INPUT_PROP_DIRECT
+            add device 7: /dev/input/event6
+              name:     "touchpanel"
+              events:
+                KEY (0001): BTN_TOUCH
+                ABS (0003): ABS_MT_SLOT : value 0, min 0, max 9, fuzz 0
+                            ABS_MT_TOUCH_MAJOR : value 0, min 0, max 255, fuzz 0
+                            ABS_MT_POSITION_X : value 0, min 0, max 20224, fuzz 0
+                            ABS_MT_POSITION_Y : value 0, min 0, max 44480, fuzz 0
+                            ABS_MT_PRESSURE : value 0, min 0, max 0, fuzz 0
+                            ABS_MT_TRACKING_ID : value 0, min 0, max 65535, fuzz 0
+              input props:
+                INPUT_PROP_DIRECT
+        """.trimIndent()
+        assertEquals("/dev/input/event6", TouchInputProtocol.discover("", ranges)?.path)
+    }
+
     @Test fun parsesTimestampedGeteventAndSignedTrackingEnd() {
         assertArrayEquals(intArrayOf(3, 57, -1), TouchInputProtocol.event("[  5123.001002] 0003 0039 ffffffff"))
         assertArrayEquals(intArrayOf(0, 0, 0), TouchInputProtocol.event("[ 5123.002000] /dev/input/event17: 0000 0000 00000000"))

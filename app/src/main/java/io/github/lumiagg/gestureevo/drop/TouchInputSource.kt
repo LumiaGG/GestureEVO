@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * subscribe here, so they share one Shizuku connection, one `getevent` process and one evdev
  * parser instead of competing for the touch panel.
  */
-internal class TouchInputSource(
+class TouchInputSource(
     private val context: Context,
     private val scope: CoroutineScope,
 ) {
